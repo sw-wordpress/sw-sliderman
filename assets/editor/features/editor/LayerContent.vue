@@ -12,7 +12,7 @@ import EffectPreview from '@editor/features/effects/EffectPreview.vue';
  * breaks (`white-space: pre-line` equals the server's nl2br + whitespace collapsing); nothing is
  * rendered as HTML.
  */
-const props = defineProps<{ layer: Layer }>();
+const props = defineProps<{ layer: Layer; staticPreview?: boolean }>();
 const editor = useEditorStore();
 
 /**
@@ -64,7 +64,7 @@ const image = computed(() => {
     :class="`sws-shape--${layer.content.kind}`"
     aria-hidden="true"
   ></span>
-  <EffectPreview v-else-if="layer.type === 'effect'" :layer="layer" />
+  <EffectPreview v-else-if="layer.type === 'effect'" :layer="layer" :static-preview="staticPreview ?? false" />
   <span v-else class="sws-button">{{ layer.content.label }}</span>
 </template>
 

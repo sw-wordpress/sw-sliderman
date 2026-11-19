@@ -101,6 +101,91 @@ try {
   }
   console.log('✓ author line: overview only on desktop and mobile; full-height editor unchanged');
   console.log('✓ built editor: effects stay lazy and load once with the encoded central plugin version');
+
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  const staticSlide = await page.locator('.sws-canvas__frame .sws-slide').evaluate((slide) => slide.outerHTML);
+  const runtimeConfig = {
+    ...document.settings, breakpoints: document.breakpoints, slides: [document.slides[0]],
+  };
+  const frontend = await browser.newPage();
+  try {
+    await frontend.setContent(
+      '<section class="sws-slider" data-sws-slider><div class="sws-viewport">' + staticSlide +
+      '</div><script class="sws-config" type="application/json">' + JSON.stringify(runtimeConfig) +
+      '</script></section>',
+    );
+    await frontend.addStyleTag({ content: readFileSync(join(root, 'build/runtime/runtime.css'), 'utf8') });
+    await frontend.addScriptTag({ content: readFileSync(join(root, 'build/runtime/effects.js'), 'utf8') });
+    await frontend.addScriptTag({ content: readFileSync(join(root, 'build/runtime/runtime.js'), 'utf8') });
+    await frontend.waitForFunction(() => document.querySelector('.sws-light-sweep'));
+    await frontend.evaluate(() => {
+      window.timelineReference = document.querySelector('.sws-slide').getAnimations({ subtree: true });
+      for (const animation of window.timelineReference) animation.pause();
+    });
+    await page.getByRole('button', { name: 'Timeline', exact: true }).click();
+    const panel = page.getByRole('region', { name: 'Timeline', exact: true });
+    const playhead = panel.getByRole('slider', { name: 'Playhead' });
+    const readFrame = (stage) => {
+      const cta = getComputedStyle(stage.querySelector('[data-sws-layer="cta"] .sws-layer__anim'));
+      const heading = getComputedStyle(stage.querySelector('[data-sws-layer="headline"] .sws-layer__anim'));
+      return [cta.opacity, cta.clipPath, heading.clipPath, getComputedStyle(stage).transform];
+    };
+    let original;
+    for (const time of [250, 1100, 5400, 250]) {
+      await playhead.fill(String(time));
+      await page.locator('.sws-light-sweep').waitFor();
+      await frontend.evaluate((ms) => {
+        for (const animation of window.timelineReference) animation.currentTime = ms;
+      }, time);
+      const expected = await frontend.locator('.sws-stage').evaluate(readFrame);
+      const actual = await page.locator('.sws-canvas__frame .sws-stage').evaluate(readFrame);
+      assert.deepEqual(actual, expected, 'editor scrub matches frontend at ' + time + ' ms');
+      if (time === 250) {
+        if (original) assert.deepEqual(actual, original, 'seeking backwards restores the same frame');
+        original = actual;
+      }
+    }
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForFunction(() => document.querySelector('button[aria-label="Play timeline"]').disabled);
+    await playhead.press('ArrowRight');
+    assert.equal(await playhead.inputValue(), '300', 'manual seeking is still available with reduced motion');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await panel.getByRole('button', { name: 'Play timeline' }).click();
+    await page.waitForFunction(() => Number(document.querySelector('.sws-timeline input[type=range]').value) > 350);
+    await panel.getByRole('button', { name: 'Pause timeline' }).click();
+    await panel.getByRole('button', { name: 'Return to editing' }).click();
+    assert.equal(await page.locator('.sws-light-sweep').count(), 0, 'ending scrubbing cleans up effects');
+    assert.equal(await playhead.inputValue(), '0');
+
+    const entrance = panel.getByRole('button', { name: 'Button · Entrance' });
+    const move = await entrance.boundingBox();
+    await page.mouse.move(move.x + 12, move.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(move.x + 92, move.y + 10, { steps: 6 });
+    await page.mouse.up();
+    assert.equal(await panel.getByLabel('Start (ms)').inputValue(), '1300');
+    const resize = await entrance.locator('..').locator('.sws-timeline__resize').boundingBox();
+    await page.mouse.move(resize.x + 3, resize.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(resize.x + 43, resize.y + 10, { steps: 6 });
+    await page.mouse.up();
+    assert.equal(await panel.getByLabel('Duration (ms)').inputValue(), '1100');
+    await page.keyboard.press('Control+z');
+    assert.equal(await panel.getByLabel('Duration (ms)').inputValue(), '600');
+    await page.keyboard.press('Control+z');
+    assert.equal(await panel.getByLabel('Start (ms)').inputValue(), '300');
+
+    await page.setViewportSize({ width: 375, height: 1000 });
+    await panel.getByLabel('Timeline zoom').selectOption('4');
+    const overflow = await panel.locator('.sws-timeline__scroll').evaluate((el) => ({
+      scrollWidth: el.scrollWidth, width: el.clientWidth, page: document.documentElement.clientWidth,
+    }));
+    assert.ok(overflow.scrollWidth > overflow.width && overflow.width <= overflow.page, 'the enlarged timeline scrolls within the phone viewport');
+    assert.deepEqual(errors, []);
+    console.log('✓ timeline: frontend parity, backwards seeking, reduced motion, drag, resize, undo and mobile overflow');
+  } finally {
+    await frontend.close();
+  }
 } finally {
   await browser.close();
 }

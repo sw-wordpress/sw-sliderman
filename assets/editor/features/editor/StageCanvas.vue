@@ -5,7 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { enterKeyframes, exitKeyframes, phaseTiming } from '@shared/animation';
 import { focalPosition, layerDeclarations, slideBackgroundCss, styleObject } from '@shared/css';
 import { overflowsStage, resolveLayer, resolveLayerLayout, type StageBox } from '@shared/layout';
-import { scheduleSlide } from '@shared/schedule';
+import { scheduleSlide, type SlideSchedule } from '@shared/schedule';
 import type { Layer } from '@shared/types';
 import { useEditorStore } from '@editor/stores/editor';
 import { __, sprintf } from '@editor/i18n';
@@ -20,6 +20,8 @@ import { useInstalledFonts } from '@editor/composables/useInstalledFonts';
  * movements are converted back into logical stage pixels; zoom never changes document values.
  */
 const editor = useEditorStore();
+const props = withDefaults(defineProps<{ timelineTimeMs?: number | null }>(), { timelineTimeMs: null });
+const scrubbing = computed(() => props.timelineTimeMs !== null);
 const scroller = ref<HTMLElement | null>(null);
 const stageEl = ref<HTMLElement | null>(null);
 const { readyFor } = useInstalledFonts();
@@ -135,7 +137,7 @@ let pointer: PointerState | null = null;
 const guides = ref<{ x: number | null; y: number | null }>({ x: null, y: null });
 
 function startPointer(event: PointerEvent, layer: Layer, mode: PointerState['mode']): void {
-  if (event.button !== 0 || !fontsReady.value) return;
+  if (event.button !== 0 || !fontsReady.value || scrubbing.value) return;
   event.stopPropagation();
   if (mode === 'move' && !editor.selectedLayerIds.includes(layer.id)) {
     editor.selectLayer(layer.id, event.shiftKey);
@@ -329,6 +331,19 @@ onMounted(() => {
 });
 onBeforeUnmount(() => removeMotionListener?.());
 let previewTimer: number | null = null;
+function animateLayers(element: HTMLElement, schedule: SlideSchedule, stageScale: number): Animation[] {
+  const animations: Animation[] = [];
+  for (const layer of schedule.layers) {
+    const el = element.querySelector<HTMLElement>(
+      `[data-sws-layer="${CSS.escape(layer.layerId)}"] .sws-layer__anim`,
+    );
+    if (!el) continue;
+    if (layer.enter) animations.push(el.animate(enterKeyframes(layer.enter, stageScale), phaseTiming(layer.enter, 'enter')));
+    if (layer.exit) animations.push(el.animate(exitKeyframes(layer.exit, stageScale), phaseTiming(layer.exit, 'exit')));
+  }
+  return animations;
+}
+
 function cancelPreview(): void {
   hero?.dispose();
   hero = null;
@@ -360,28 +375,52 @@ watch(
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
     )
       return;
+    const schedule = scheduleSlide(slide);
     const slideEl = stageEl.value.closest<HTMLElement>('.sws-slide');
     if (effectsModule && slideEl && slide.effects) {
-      hero = effectsModule.playHeroEffects(slideEl, slide.effects, scheduleSlide(slide).durationMs);
+      hero = effectsModule.playHeroEffects(slideEl, slide.effects, schedule.durationMs);
     }
-    for (const layer of scheduleSlide(slide).layers) {
-      const el = stageEl.value.querySelector<HTMLElement>(
-        `[data-sws-layer="${CSS.escape(layer.layerId)}"] .sws-layer__anim`,
-      );
-      if (!el) continue;
-      if (layer.enter)
-        running.push(
-          el.animate(enterKeyframes(layer.enter, scale.value), phaseTiming(layer.enter, 'enter')),
-        );
-      if (layer.exit)
-        running.push(
-          el.animate(exitKeyframes(layer.exit, scale.value), phaseTiming(layer.exit, 'exit')),
-        );
-    }
-    previewTimer = window.setTimeout(cancelPreview, scheduleSlide(slide).durationMs + 100);
+    running.push(...animateLayers(stageEl.value, schedule, scale.value));
+    previewTimer = window.setTimeout(cancelPreview, schedule.durationMs + 100);
   },
 );
 watch(() => [editor.slide, editor.device], cancelPreview);
+
+const scrubAnimations: Animation[] = [];
+function seekAnimations(timeMs: number): void {
+  for (const animation of scrubAnimations) animation.currentTime = timeMs;
+}
+watch(
+  [scrubbing, () => editor.slide, stageEl, scale, () => editor.device],
+  async ([active, slide, element, stageScale], _previous, onCleanup) => {
+    if (!active || !slide || !element) return;
+    cancelPreview();
+    let current = true;
+    let scrubHero: HeroPlayback | null = null;
+    onCleanup(() => {
+      current = false;
+      scrubHero?.dispose();
+      scrubAnimations.splice(0).forEach((animation) => animation.cancel());
+    });
+    const schedule = scheduleSlide(slide);
+    const layers = animateLayers(element, schedule, stageScale);
+    for (const animation of layers) animation.pause();
+    scrubAnimations.push(...layers);
+    seekAnimations(props.timelineTimeMs ?? 0);
+    const slideEl = element.closest<HTMLElement>('.sws-slide');
+    if (!slideEl || (!slide.effects?.cinematic && !slide.effects?.lightSweep)) return;
+    const effects = await import('../../../browser/heroEffects').catch(() => null);
+    if (!effects || !current) return;
+    scrubHero = effects.playHeroEffects(slideEl, slide.effects, schedule.durationMs, 'scrub');
+    for (const animation of scrubHero.animations) animation.pause();
+    scrubAnimations.push(...scrubHero.animations);
+    seekAnimations(props.timelineTimeMs ?? 0);
+  },
+  { flush: 'post' },
+);
+watch(() => props.timelineTimeMs, (timeMs) => {
+  if (timeMs !== null) seekAnimations(timeMs);
+});
 
 const deviceLabel = computed(
   () => ({ desktop: __('Desktop'), tablet: __('Tablet'), mobile: __('Mobile') })[editor.device],
@@ -444,7 +483,7 @@ const deviceLabel = computed(
                 },
               ]"
               :style="
-                entry.item.layout.visible
+                entry.item.layout.visible || scrubbing
                   ? entry.box
                   : { ...entry.box, display: 'block', opacity: '0.25' }
               "
@@ -456,13 +495,13 @@ const deviceLabel = computed(
             >
               <div class="sws-layer__anim">
                 <div class="sws-layer__body" :style="entry.body">
-                  <LayerContent :layer="entry.layer" />
+                  <LayerContent :layer="entry.layer" :static-preview="scrubbing" />
                 </div>
               </div>
             </div>
 
             <div
-              v-for="sel in selectionBoxes"
+              v-for="sel in scrubbing ? [] : selectionBoxes"
               :key="`sel-${sel.id}`"
               class="sws-canvas__selection"
               :style="sel.box"

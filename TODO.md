@@ -337,11 +337,11 @@ Die praktische M0-Abnahme bleibt dokumentiert. M2–M6 und die Releasefreigabe s
 
 ## M7 – Visuelle Zeitleiste, Gruppen und Aktionen
 
-**Status:** Geplanter Ausbau nach Version 1.0; kein 1.0-Blocker.
+**Status:** Visuelle Zeitleiste für bestehende Ein- und Ausblendungen umgesetzt. Keyframes, Gruppen und Aktionen bleiben offen.
 
 - [ ] M7.01 Umfang und Datenmigration für Keyframes vor Umsetzung festlegen.
-- [ ] M7.02 Tracks, Zeitraster, Zoom, Abspielkopf und deterministisches Scrubbing implementieren.
-- [ ] M7.03 Clips verschieben, Dauer ändern und Presets kopieren; Undo/Redo integrieren.
+- [x] M7.02 Tracks, Zeitraster, Zoom, Abspielkopf und deterministisches Scrubbing implementieren.
+- [x] M7.03 Clips verschieben, Dauer ändern und Presets kopieren; Undo/Redo integrieren.
 - [ ] M7.04 Keyframes für erlaubte Eigenschaften und Easing-Editor ergänzen.
 - [ ] M7.05 Gruppen mit lokalen Koordinaten, Verschachtelungslimit und konsistenten Transformationen implementieren.
 - [ ] M7.06 Gruppenanimation und globale Slider-Ebenen mit eindeutigem Lifecycle ergänzen.
@@ -349,6 +349,8 @@ Die praktische M0-Abnahme bleibt dokumentiert. M2–M6 und die Releasefreigabe s
 - [ ] M7.08 Schleifenanimationen und Konflikte zwischen Aktionen/Timeline spezifizieren und prüfen.
 - [ ] M7.09 Migration einfacher 1.0-Animationen ohne sichtbare Veränderung nachweisen.
 - [ ] M7.10 Stefan erstellt eine mehrstufige animierte Szene und nimmt Bedienbarkeit ab.
+
+Die [Zeitleiste](docs/document-model.md#animation) schreibt die bestehenden Animationsfelder in Schema v1. Vitest deckt Clip-Bearbeitung, Preset-Kopie und Historie ab. Chromium vergleicht Standbilder mit der Frontend-Laufzeit und prüft Drag, Größenänderung, Undo und schmale Ansichten.
 
 **Abnahmekriterium:** Vorschau, Scrubbing und Frontend stimmen für gleiche Zeitpunkte überein; bestehende Slider behalten ihr Verhalten.
 

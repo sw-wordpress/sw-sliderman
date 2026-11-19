@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave } from 'vue-router';
 import { useQuasar } from 'quasar';
 import { useEditorStore } from '@editor/stores/editor';
@@ -12,10 +12,15 @@ import LayersPanel from './LayersPanel.vue';
 import StageCanvas from './StageCanvas.vue';
 import PropertiesPanel from './PropertiesPanel.vue';
 import EditorNotices from './EditorNotices.vue';
+import TimelinePanel from './TimelinePanel.vue';
 
 const props = defineProps<{ id: number }>();
 const editor = useEditorStore();
 const $q = useQuasar();
+const timelineTimeMs = ref<number | null>(null);
+watch(() => [editor.sliderId, editor.slide?.id, editor.previewToken], () => {
+  timelineTimeMs.value = null;
+});
 
 watch(
   () => props.id,
@@ -146,8 +151,9 @@ onBeforeRouteLeave(async () => {
       <div class="sws-editor__grid">
         <div class="sws-editor__center">
           <StageToolbar />
-          <StageCanvas class="sws-editor__canvas" />
+          <StageCanvas class="sws-editor__canvas" :timeline-time-ms="timelineTimeMs" />
           <LayersPanel class="sws-editor__layers" />
+          <TimelinePanel :key="editor.sliderId" :time-ms="timelineTimeMs" @seek="timelineTimeMs = $event" />
         </div>
         <PropertiesPanel class="sws-editor__right" />
       </div>

@@ -23,6 +23,10 @@ Overlay and focal point: slide `background` may carry `overlayColor` (hex or `nu
 
 Per layer an entrance phase and either `slide-end` (visible until the slide ends) or a timed exit that starts at or after the entrance end. The effective slide duration is the maximum of the configured duration and all mandatory animation ends (`Schedule` in TS and PHP). Layout, user rotation (`.sws-layer__body`) and animation (`.sws-layer__anim`) use separate elements.
 
+Open **Timeline** below the canvas for the current slide. Drag the clip to move it and its right edge to change its duration, or enter exact milliseconds in the clip fields. Dragging snaps to 50 ms increments (Alt for 1 ms). Each successful drag is one undo step. Copy and paste transfers one layer’s entrance and exit settings within the editor. The timeline uses the existing v1 animation fields.
+
+The ruler and playhead preview layer presets and slide effects at the chosen time. Use the arrow keys to step by 50 ms, Shift by one second or Alt by one millisecond. Interactive GPU effects use their static fallback during timeline preview. Playback respects reduced motion while manual seeking remains available. **Return to editing** restores the editing canvas.
+
 Slide `effects` is an optional object with optional boolean `cinematic` / `lightSweep` switches; absent means off. Layer phase `preset` also accepts `reveal-left` and `reveal-circle`. These v1 additions require no migration for existing documents; older plugin versions reject documents containing the new fields/presets. See [effects](effects.md) for playback, loading and acceptance limits.
 
 ## Storage
