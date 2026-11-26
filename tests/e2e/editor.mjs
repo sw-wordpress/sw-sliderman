@@ -115,12 +115,14 @@ try {
   await page.getByRole('button', { name: 'Ebene hinzufügen' }).click();
   await page.locator('.q-menu .q-item', { hasText: 'Button' }).click();
   const link = page.getByLabel('Link', { exact: true });
+  const invalidLink = page.locator('.sws-notice--warn');
   await link.fill('javascript:alert(1)');
-  await link.blur();
-  await page.waitForTimeout(200);
-  check('javascript: link is flagged', (await page.locator('.sws-notice--warn').count()) > 0);
+  await link.press('Tab');
+  await invalidLink.waitFor();
+  check('javascript: link is flagged', true);
   await link.fill('https://example.com/angebot');
-  await link.blur();
+  await link.press('Tab');
+  await invalidLink.waitFor({ state: 'hidden' });
 
   // ---------- save ----------
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();
@@ -129,8 +131,9 @@ try {
 
   // ---------- local font installation ----------
   await page.goto(auth.admin + '#/fonts');
-  await page.locator('.sws-fonts table').waitFor();
-  check('variable families are marked unsupported', (await page.locator('tr', { hasText: 'Roboto' }).locator('.sws-fonts__badge').count()) === 1);
+  const roboto = page.getByRole('row').filter({ has: page.getByText('Roboto', { exact: true }) });
+  await roboto.locator('.sws-fonts__badge').waitFor();
+  check('variable families are marked unsupported', true);
   if (!preinstalledFont) {
     const lato = page.locator('tr', { hasText: 'Lato' });
     await lato.getByRole('button').first().click();
@@ -174,6 +177,7 @@ try {
   check('instance ids are unique', new Set(ids).size === 2, ids.join(','));
   const headline = front.locator('.sws-slider').first().locator('.sws-text').first();
   check('text is published', (await headline.textContent())?.includes('ÄÖÜäöüß €') === true);
+  check('the corrected link is published', (await front.locator('a.sws-button').first().getAttribute('href')) === 'https://example.com/angebot');
   const fontOk = await front.evaluate(async (weight) => {
     await document.fonts.ready;
     const el = document.querySelector('.sws-slider .sws-layer__body');

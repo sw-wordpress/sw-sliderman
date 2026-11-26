@@ -92,11 +92,14 @@ if [ "${SWS_TEST_BROWSER:-0}" = 1 ]; then
     exit 1
   fi
   fixture "$SITE" export "$SLIDER"
-  SWS_E2E_URL="$ORIGIN" SWS_E2E_USER="$TEST_USER" SWS_E2E_PASSWORD="$TEST_PASSWORD" \
-    SWS_E2E_PACKAGE="$TEMP/slider-package.zip" node tests/e2e/packages.mjs || BROWSER_FAILED=1
+  (
+    cd "$TEMP"
+    SWS_E2E_URL="$ORIGIN" SWS_E2E_USER="$TEST_USER" SWS_E2E_PASSWORD="$TEST_PASSWORD" \
+      SWS_E2E_PACKAGE="$TEMP/slider-package.zip" node "$ROOT/tests/e2e/packages.mjs"
+  ) || BROWSER_FAILED=1
   wp_at "$SITE" user meta update "$TEST_USER" locale de_DE
   for browser_test in editor parity block gpu-editor; do
-    WP_ROOT="$SITE" SWS_E2E_PREINSTALLED_FONT=1 node "tests/e2e/$browser_test.mjs" || BROWSER_FAILED=1
+    WP_ROOT="$SITE" SWS_E2E_PREINSTALLED_FONT=1 node "tests/e2e/$browser_test.mjs" "$TEMP/screenshots" || BROWSER_FAILED=1
   done
   kill "$SERVER_PID"
   wait "$SERVER_PID" 2>/dev/null || true
