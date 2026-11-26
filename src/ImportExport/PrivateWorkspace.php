@@ -45,10 +45,10 @@ final class PrivateWorkspace {
 		return $path;
 	}
 
-	public function remove( string $token ): void {
+	public function remove( string $token ): bool {
 		$path = $this->path( $token );
 		if ( ! is_dir( $path ) ) {
-			return;
+			return true;
 		}
 		foreach ( (array) scandir( $path ) as $name ) {
 			if ( in_array( $name, array( 'package.zip', 'resource.bin' ), true ) && ! is_link( $path . '/' . $name ) ) {
@@ -56,22 +56,27 @@ final class PrivateWorkspace {
 			}
 		}
 		if ( array( '.', '..' ) !== scandir( $path ) ) {
-			return;
+			return false;
 		}
-		rmdir( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- only our own flat directory.
+		return rmdir( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- only our own flat directory.
 	}
-	/** Recover private directories left before a session record could be persisted. */
-	public function cleanup_orphans(): void {
+	/** Recover abandoned directories, or remove all private sessions on explicit data deletion. */
+	public function cleanup_orphans( bool $uninstall = false ): void {
 		$paths = glob( rtrim( $this->root, '/' ) . '/' . $this->prefix . '*' );
 		if ( false === $paths ) {
 			return;
 		}
 		foreach ( $paths as $path ) {
 			$token = substr( basename( $path ), strlen( $this->prefix ) );
-			if ( 1 !== preg_match( '/\A[a-f0-9]{32}\z/', $token ) || is_link( $path ) || ! is_dir( $path ) || filemtime( $path ) > time() - DAY_IN_SECONDS || false !== get_option( 'sws_package_' . $token, false ) ) {
+			if ( 1 !== preg_match( '/\A[a-f0-9]{32}\z/', $token ) || is_link( $path ) || ! is_dir( $path ) ) {
 				continue;
 			}
-			$this->remove( $token );
+			if ( ! $uninstall && ( filemtime( $path ) > time() - DAY_IN_SECONDS || false !== get_option( 'sws_package_' . $token, false ) ) ) {
+				continue;
+			}
+			if ( ! $this->remove( $token ) && $uninstall ) {
+				throw new PackageError( 'staging' );
+			}
 		}
 	}
 }

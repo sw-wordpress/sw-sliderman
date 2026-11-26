@@ -287,7 +287,7 @@ PHP und JavaScript verwenden WordPress-Übersetzungsmechanismen. Deutsch und Eng
 - Import: Pfadnormalisierung, Schutz gegen ZIP Slip, Symlinks und ZIP Bombs, keine ausführbaren Dateien, keine absoluten Pfade. Dateien zunächst in nicht öffentlich ausgeliefertem Staging prüfen.
 - Nicht verifizierte Rohimporte, private Entwürfe und Fehlerlogs dürfen nicht im öffentlichen Uploadbereich verfügbar sein. Öffentlich sind nur freigegebene Assets und veröffentlichte Artefakte.
 - Keine zusätzlichen Schrift-MIME-Typen für sämtliche Mediathek-Uploads global freischalten; eigener abgesicherter Fontimport.
-- Kein Telemetrieversand oder Lizenzserver für Kernfunktionen. Eigene Daten bleiben nach Deaktivierung erhalten; vollständiges Löschen nur per expliziter Option bei Deinstallation.
+- Kein Telemetrieversand oder Lizenzserver für Kernfunktionen. Deaktivierung und Deinstallation erhalten die Daten standardmäßig. Einzelinstallationen können die Löschung der Plugin-Daten bei Deinstallation ausdrücklich aktivieren. Mediathek-Dateien und Daten auf Multisite bleiben erhalten.
 - Multisite: Fonts, Rechte und Pfade pro Site; netzwerkweite Freigaben sind kein Pflichtumfang. Wiederherstellung und Backup umfassen Datenbank und Uploaddateien.
 
 ## 14. Vorlagen, Import und Export

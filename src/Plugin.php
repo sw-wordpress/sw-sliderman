@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace SW\Slider;
 
 use SW\Slider\Admin\AdminPage;
+use SW\Slider\Admin\DataSettings;
 use SW\Slider\Admin\DraftPreview;
 use SW\Slider\Application\SliderService;
 use SW\Slider\Domain\DocumentValidator;
@@ -130,6 +131,7 @@ final class Plugin {
 		( new FontManagementController( $catalog, $installer, $jobs, $current_offline ) )->register();
 		if ( is_admin() ) {
 			( new AdminPage( $font_repo, SWS_URL, SWS_DIR, SWS_VERSION, $offline, $effects ) )->register();
+			( new DataSettings() )->register();
 		}
 	}
 }

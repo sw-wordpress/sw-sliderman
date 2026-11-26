@@ -41,15 +41,21 @@ English, German.
 
 ### Requirements
 
-PHP 8.2+ with JSON (`ZipArchive` for slider packages), WordPress 6.6+, MySQL or MariaDB with InnoDB tables, single-site installation (multisite not tested yet).
+PHP 8.2+ with JSON (`ZipArchive` for slider packages), WordPress 6.6+, MySQL or MariaDB with InnoDB tables. Single-site is the supported installation mode.
 
 ### Settings
 
-The only setting is **Offline mode** under **Sliderman → Fonts → Font downloads**; it blocks new font downloads,
-installed fonts keep working. Access is controlled by the capabilities `sws_edit_sliders`, `sws_publish_sliders`,
+**Offline mode** under **Sliderman → Fonts → Font downloads** blocks new font downloads.
+Installed fonts keep working. Access is controlled by the capabilities `sws_edit_sliders`, `sws_publish_sliders`,
 `sws_manage_fonts` and `sws_import_sliders`, granted to administrators on activation/upgrade. Imports also require media upload permission.
 
 The plugin has no `wp-config.php` constants of its own.
+
+### Deletion and recovery
+
+Deactivation and default uninstall preserve sliders, revisions, published layouts and local fonts. On single-site installations, **Settings → General → SW Sliderman data** can explicitly enable permanent removal when WordPress deletes the plugin. Media Library files stay in place. Multisite deletion preserves slider data.
+
+Back up the WordPress database and the complete uploads directory from the same point in time, including the `sw-sliderman` subdirectory and Media Library files. Restore both to a test installation with the same plugin version. Check the published slider, its current draft and revisions, images and local fonts before switching traffic.
 
 ### Plugin updates
 
@@ -63,7 +69,7 @@ After review, on a clean checkout of the approved branch:
 make release VERSION=0.1.1
 ```
 
-This synchronizes the plugin header and `SWS_VERSION`, commits a version change, creates an annotated tag and atomically pushes branch and tag to `origin`. The existing signed release workflow then builds and publishes the release through `plugin-releases`. An unchanged current version may be tagged without an empty commit. Dirty worktrees, downgrades, inconsistent versions and existing tags abort. Versions may use `X.Y.Z` or `X.Y.Z.W`. A rejected atomic push leaves the local release commit/tag for inspection and publishes neither remote ref. See [release prerequisites](docs/GITHUB-UPDATES-BETRIEB.md#release-und-vertrauensstart).
+This synchronizes the plugin header and `SWS_VERSION`, commits a version change, creates an annotated tag and atomically pushes branch and tag to `origin`. GitHub tests the tagged commit before the protected build, signing and publication job. An unchanged current version may be tagged without an empty commit. Dirty worktrees, downgrades, inconsistent versions and existing tags abort. Versions may use `X.Y.Z` or `X.Y.Z.W`. A rejected atomic push leaves the local release commit/tag for inspection and publishes neither remote ref. See [release prerequisites](docs/GITHUB-UPDATES-BETRIEB.md#release-und-vertrauensstart).
 
 ### Background tasks
 

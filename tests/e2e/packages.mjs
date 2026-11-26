@@ -21,6 +21,7 @@ const browser = await chromium.launch({
   args: ['--no-sandbox'],
 });
 const context = await browser.newContext({ viewport: { width: 1500, height: 1100 }, locale: 'en-US' });
+const anonymous = await browser.newContext();
 await context.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
 const page = await context.newPage();
 const ids = [];
@@ -63,6 +64,8 @@ try {
   assert.equal(detail.published, null);
   assert.ok(detail.document.fontRefs.length > 0);
   assert.ok(Object.keys(detail.media).length > 0);
+  const deniedPreview = await anonymous.request.get(detail.previewUrl);
+  assert.ok(deniedPreview.status() >= 400 && deniedPreview.status() < 500, 'A copied draft URL must require an authenticated editor.');
   await page.locator('.sws-canvas__frame').waitFor();
   mkdirSync('coverage/e2e', { recursive: true });
   await page.screenshot({ path: 'coverage/e2e/m5-import-editor.png' });
@@ -73,7 +76,11 @@ try {
     const font = document.fontRefs[0];
     const faces = await window.document.fonts.load(`${font.style} ${font.weight} 24px "sws-${font.installationId}"`, 'ÄÖÜäöüß €');
     const images = [...window.document.querySelectorAll('.sws-slider img')];
-    await Promise.all(images.map((image) => image.decode()));
+    // Hidden slides may defer loading forever. Check that every packaged image can load on demand.
+    await Promise.all(images.map((image) => {
+      image.loading = 'eager';
+      return image.decode();
+    }));
     return { fonts: faces.length, images: images.length, decoded: images.every((image) => image.naturalWidth > 0) };
   }, detail.document);
   assert.ok(local.fonts > 0, 'Imported local WOFF2 decodes in Chromium.');
@@ -81,6 +88,9 @@ try {
   await page.screenshot({ path: 'coverage/e2e/m5-import-frontend.png' });
   await page.goto(admin);
   const exportResult = await api('packages/export', { id, includeFiles: true });
+  const deniedDownload = await anonymous.request.get(exportResult.url);
+  assert.ok(deniedDownload.status() >= 400 && deniedDownload.status() < 500, 'A copied package URL must require its authenticated owner.');
+  assert.notEqual(deniedDownload.headers()['content-type'], 'application/zip');
   const downloadPromise = page.waitForEvent('download');
   await page.evaluate((url) => { window.location.assign(url); }, exportResult.url);
   const download = await downloadPromise;
@@ -106,7 +116,7 @@ try {
   const fontRequests = requests.filter((request) => request.type === 'font' || /\.woff2(?:\?|$)/.test(request.url));
   assert.ok(fontRequests.length > 0);
   assert.ok(fontRequests.every((request) => new URL(request.url).origin === origin));
-  console.log('✓ M5: real ZIP upload, staged confirmation/cancellation, private download, three templates, decoded images/local fonts and offline frontend');
+  console.log('✓ M5: real ZIP upload, staged confirmation/cancellation, private preview/download, three templates, decoded images/local fonts and offline frontend');
 } catch (error) {
   console.error('Plugin page errors:', errors);
   await page.screenshot({ path: 'coverage/e2e/m5-error.png' });

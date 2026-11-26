@@ -53,11 +53,15 @@ M2 local-font browser/acceptance checks: [font-testing.md](font-testing.md).
 
 ## CI
 
-`.github/workflows/tests.yml`: PHP checks with coverage, WordPress tests on MariaDB (matrix WordPress 6.6/latest), frontend checks and SonarQube Cloud (secret `SONAR_TOKEN`, variable `SONAR_ORGANIZATION`). `.github/workflows/main.yml`: release ZIP on version tags.
+`.github/workflows/tests.yml` runs PHP/JS coverage, WordPress integration and compatibility, browser flows, ZIP and recovery checks. `.github/workflows/main.yml` calls it on the tagged commit before signing or publishing. SonarQube Cloud is enabled on eligible PRs (`SONAR_TOKEN`, `SONAR_ORGANIZATION`).
+
+After building, run `bash tests/verify-release-zip.sh dist` to check archive bytes, package contents and disposable signing. `bash bin/test-release-wordpress.sh dist/sw-sliderman-<version>.zip` tests installation, native uninstall and restore on private databases under `/tmp` (WP-CLI and the installed WordPress test dependencies required). Add `SWS_TEST_BROWSER=1` to exercise the existing WordPress Chromium flows with a local font fixture.
+
+Package staging must be outside the web root. Keep PHP error logs outside it as well, including any explicitly configured `WP_DEBUG_LOG` file.
 
 ## Dependency security
 
-- `tests.yml` gates PRs and pushes: `composer audit --locked --no-dev` (skipped while no runtime packages are shipped) and `npm audit --omit=dev --audit-level=high`; each runs once, not per matrix cell.
+- `tests.yml` gates PRs and releases: `composer audit --locked --no-dev` (skipped while no runtime packages are shipped) and `npm audit --omit=dev --audit-level=high`.
 - `security-audit.yml` audits daily and keeps one open `security-audit` issue. `dependabot.yml` groups updates (npm, Composer, GitHub Actions); `tests/wp` is not covered.
 - SonarQube is skipped for Dependabot PRs (no secrets). Enable Dependabot alerts and security updates in the repository settings.
 - PHPStan level 8 (`composer stan`) covers all shipped PHP with no baseline or ignores; constants live in `tests/php/phpstan-constants.php`, `SWS_MIN_PHP`/`PHP_VERSION` are `dynamicConstantNames`. `bin/*.php` is dev tooling and not analysed.

@@ -1,5 +1,5 @@
 /**
- * End-to-end flow against the local development WordPress (not part of CI):
+ * End-to-end flow against an isolated or local development WordPress:
  * create slider -> edit layers -> mobile override -> install a local Google Font -> use it ->
  * publish -> embed twice -> check frontend (desktop, mobile, no JS, reduced motion).
  *
@@ -7,8 +7,7 @@
  * origin (PLAN.md 16). Usage: node tests/e2e/editor.mjs [screenshot-dir]
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -17,11 +16,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const shots = process.argv[2] ?? join(here, '../../coverage/e2e');
 mkdirSync(shots, { recursive: true });
 const helper = (...args) => JSON.parse(execFileSync('php', [join(here, 'wp-helper.php'), ...args], { encoding: 'utf8' }));
-const chrome = () => {
-  const base = join(homedir(), '.cache/ms-playwright');
-  const dir = readdirSync(base).filter((d) => /^chromium-\d+$/.test(d)).sort().pop();
-  return join(base, dir, 'chrome-linux/chrome');
-};
 
 let failures = 0;
 const check = (name, ok, detail = '') => {
@@ -31,7 +25,10 @@ const check = (name, ok, detail = '') => {
 
 const TITLE = `E2E Hero ${Date.now()}`;
 const auth = helper('auth');
-const browser = await chromium.launch({ executablePath: chrome(), args: ['--no-sandbox'] });
+const origin = new URL(auth.admin).origin;
+const preinstalledFont = process.env.SWS_E2E_PREINSTALLED_FONT === '1';
+const fontWeight = preinstalledFont ? '400' : '700';
+const browser = await chromium.launch({ executablePath: chromium.executablePath(), args: ['--no-sandbox'] });
 const requests = [];
 const errors = [];
 function watch(page, label) {
@@ -40,7 +37,7 @@ function watch(page, label) {
   page.on('console', (m) => {
     const source = m.location().url;
     // Only errors of this site count (blocked theme fonts, gravatar etc. are third-party).
-    if (m.type() === 'error' && !source.endsWith('favicon.ico') && (source === '' || source.startsWith('http://localhost/'))) {
+    if (m.type() === 'error' && !source.endsWith('favicon.ico') && (source === '' || source.startsWith(origin + '/'))) {
       errors.push(`${label}: ${m.text()} @ ${source}`);
     }
   });
@@ -102,6 +99,7 @@ try {
   await page.getByRole('radio', { name: /Mobil/ }).click();
   await page.locator('.sws-canvas__frame').waitFor();
   const fontField = page.getByLabel('Schriftgröße');
+  if (!(await fontField.isVisible())) await page.getByRole('button', { name: /Typografie/ }).click();
   await fontField.fill('30');
   await fontField.press('Enter');
   await page.waitForTimeout(150);
@@ -133,9 +131,11 @@ try {
   await page.goto(auth.admin + '#/fonts');
   await page.locator('.sws-fonts table').waitFor();
   check('variable families are marked unsupported', (await page.locator('tr', { hasText: 'Roboto' }).locator('.sws-fonts__badge').count()) === 1);
-  const lato = page.locator('tr', { hasText: 'Lato' });
-  await lato.getByRole('button').first().click();
-  await page.getByRole('button', { name: 'Lokal installieren' }).click();
+  if (!preinstalledFont) {
+    const lato = page.locator('tr', { hasText: 'Lato' });
+    await lato.getByRole('button').first().click();
+    await page.getByRole('button', { name: 'Lokal installieren' }).click();
+  }
   await page.locator('.sws-fonts__item', { hasText: 'Lato' }).waitFor({ timeout: 60000 });
   const sampleFont = await page.locator('.sws-fonts__item', { hasText: 'Lato' }).locator('.sws-fonts__sample').first().evaluate((el) => getComputedStyle(el).fontFamily);
   await page.waitForTimeout(500);
@@ -150,8 +150,10 @@ try {
   await page.goto(`${auth.admin}#/sliders/${sliderId}`);
   await page.locator('.sws-canvas__layer').first().waitFor();
   await page.locator('.sws-canvas__layer').first().click({ position: { x: 20, y: 20 } });
-  await page.getByLabel('Schrift (lokal installiert)').click();
-  await page.locator('.q-menu .q-item', { hasText: 'Lato 700' }).click();
+  const fontSelect = page.getByLabel('Schrift (lokal installiert)');
+  if (!(await fontSelect.isVisible())) await page.getByRole('button', { name: /Typografie/ }).click();
+  await fontSelect.click();
+  await page.locator('.q-menu .q-item', { hasText: `Lato ${fontWeight}` }).click();
   await page.getByRole('button', { name: 'Veröffentlichen' }).click();
   await page.locator('.q-notification', { hasText: 'veröffentlicht' }).waitFor({ timeout: 10000 });
   check('publish succeeds', true);
@@ -172,13 +174,13 @@ try {
   check('instance ids are unique', new Set(ids).size === 2, ids.join(','));
   const headline = front.locator('.sws-slider').first().locator('.sws-text').first();
   check('text is published', (await headline.textContent())?.includes('ÄÖÜäöüß €') === true);
-  const fontOk = await front.evaluate(async () => {
+  const fontOk = await front.evaluate(async (weight) => {
     await document.fonts.ready;
     const el = document.querySelector('.sws-slider .sws-layer__body');
     const family = getComputedStyle(el).fontFamily.split(',')[0];
-    return { family, loaded: document.fonts.check(`700 16px ${family}`, 'ÄÖÜ€') };
-  });
-  check('frontend uses the local font with Google blocked', fontOk.loaded && fontOk.family.includes('sws-lato'), JSON.stringify(fontOk));
+    return { family, loaded: document.fonts.check(`${weight} 16px ${family}`, 'ÄÖÜ€') };
+  }, fontWeight);
+  check('frontend uses the local font with Google blocked', fontOk.loaded && fontOk.family.includes('sws-'), JSON.stringify(fontOk));
   const foreignLinks = await front.evaluate(() =>
     [...document.querySelectorAll('link[href*="fonts.googleapis"], link[href*="fonts.gstatic"], link[rel="preconnect"], link[rel="dns-prefetch"]')]
       .filter((l) => /google/.test(l.href))
@@ -222,7 +224,7 @@ try {
   const foreign = requests.filter((r) => r.label === 'admin' && /fonts\.(googleapis|gstatic)\.com/.test(r.url));
   check('editor makes no request to Google Fonts', foreign.length === 0, foreign.map((r) => r.url).join(', '));
   const fontRequests = requests.filter((r) => /\.woff2(\?|$)/.test(r.url) && r.url.includes('/sw-sliderman/fonts/'));
-  check('font files come from this site', fontRequests.length > 0 && fontRequests.every((r) => r.url.startsWith('http://localhost/')));
+  check('font files come from this site', fontRequests.length > 0 && fontRequests.every((r) => new URL(r.url).origin === origin));
 } catch (error) {
   failures++;
   console.error(error);

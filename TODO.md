@@ -302,8 +302,8 @@ Die praktische M0-Abnahme bleibt dokumentiert. M2–M6 und die Releasefreigabe s
 
 - [ ] M6.01 Rechte-, XSS-, Linkprotokoll-, CSS-Wert-, SSRF- und Archivprüfungen abschließend reviewen.
 - [ ] M6.02 Sicherstellen, dass Rohentwürfe, Staging-Dateien und interne Logs nicht öffentlich erreichbar sind.
-- [ ] M6.03 Deaktivierung ohne Datenverlust und Deinstallation mit ausdrücklich gewählter Datenlöschung umsetzen.
-- [ ] M6.04 Backup/Wiederherstellung von Datenbank und Uploaddateien dokumentieren und prüfen.
+- [x] M6.03 Deaktivierung ohne Datenverlust und Deinstallation mit ausdrücklich gewählter Datenlöschung umsetzen.
+- [x] M6.04 Backup/Wiederherstellung von Datenbank und Uploaddateien dokumentieren und prüfen.
 - [ ] M6.05 Site-Trennung bei Multisite testen; nicht unterstützte Netzwerkkonfigurationen dokumentieren.
 - [ ] M6.06 Fehlende Schreibrechte, voller Speicher, abgebrochene Jobs und Font-Dateiverlust prüfen.
 
@@ -327,13 +327,15 @@ Die praktische M0-Abnahme bleibt dokumentiert. M2–M6 und die Releasefreigabe s
 
 ### Paket und Freigabe
 
-- [ ] M6.19 Reproduzierbares Plugin-ZIP mit gebautem Editor/Runtime und ohne Entwicklungsdateien erzeugen.
+- [x] M6.19 Reproduzierbares Plugin-ZIP mit gebautem Editor/Runtime und ohne Entwicklungsdateien erzeugen.
 - [ ] M6.20 ZIP auf frischer WordPress-Installation installieren und Upgrade von vorherigem Teststand prüfen.
 - [ ] M6.21 Version, Changelog, Datenmigrationen und Wiederherstellungsweg prüfen.
 - [ ] M6.22 Offene Fehler nach Schwere bewerten; keine offenen kritischen Datenverlust-/Sicherheits-/Veröffentlichungsfehler akzeptieren.
 - [ ] M6.23 Releasefreigabe durch Stefan dokumentieren.
 
 **Abnahmekriterium:** M1–M5 erfüllt, technische Checks bestanden, praktische Abnahme dokumentiert und reproduzierbares Installationspaket vorhanden. Erst dann Version 1.0 veröffentlichen.
+
+**Nachweise (26.11.2026):** Nativer WordPress-Test für Standard-Deinstallation, ausdrückliche Löschung auf Einzelinstallationen und Wiederherstellung von Datenbank und Uploads in einer zweiten Testinstallation. Entwurf, Live-Snapshot, Revisionen, Bild und lokale Schrift stimmen mit dem Ausgangsstand überein. Die Multisite-Regressionsprüfung bestätigt den Erhalt bei einer mitgebrachten Einzelinstallations-Option. Der ZIP-Test prüft bytegleiche Archive, Ausschluss ignorierter Dateien, Vollständigkeit und Signatur mit Wegwerfschlüssel. Der Tag-Workflow wartet auf dieselbe Testsuite wie ein PR, bevor der geschützte Release-Job startet. [Prüfbefehle](docs/development.md#ci) · [Sicherung und Wiederherstellung](README.md#deletion-and-recovery).
 
 ## M7 – Visuelle Zeitleiste, Gruppen und Aktionen
 
