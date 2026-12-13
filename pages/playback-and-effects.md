@@ -22,7 +22,9 @@ A slide's duration is constrained to **1–60 seconds**, transitions to at most 
 
 Select a text layer and open **Animation → Entrance**. Try **Typewriter** for a steady rhythm or **Typewriter (natural)** for uneven keystrokes with pauses after punctuation. Set **Duration** to 1,500 ms for a short headline and increase it for slower typing. Both modes use discrete steps.
 
-**Letters fly in** rotates each letter in from the left. **Letter wave** lifts letters in sequence and **Letter pop** briefly enlarges them. Easing applies to each moving character. Check line breaks on smaller screens, especially with tight spacing or mixed formatting.
+**Letters fly in** starts each letter beyond the browser window. Choose **Direction** (left by default, right, above or below) and enable **Bounce** for a small rebound on landing. A narrower slider clips the flight at its own edges.
+
+**Letter wave** lifts letters in sequence and **Letter pop** briefly enlarges them. Easing applies to each moving character. Check line breaks on smaller screens, especially with tight spacing or mixed formatting.
 
 The player fades the whole layer if grapheme segmentation is unavailable or the text exceeds 160 non-whitespace characters or 1,280 UTF-16 code units. Reduced motion skips the entrance entirely.
 

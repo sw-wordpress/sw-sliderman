@@ -5,6 +5,11 @@
 ### Feature
 
 - Add five text entrances with per-character timing in the editor preview and published slider.
+- Let letters fly in from any of the four screen edges with an optional bounce.
+
+### Bugs
+
+- Keep letter spacing and line breaks stable when fly-in, wave and pop animations finish.
 
 ### Other topics
 

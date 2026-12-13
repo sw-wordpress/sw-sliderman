@@ -339,8 +339,9 @@ export class SliderInstance {
     });
     // Install the hidden entrance frame before the incoming slide can paint. Its clock starts
     // only after the slide transition, so delayed entrances cannot flash their static content.
-    this.playLayers(this.index, true);
+    // Text entrances need layout for Range measurements, even while paused.
     incoming.hidden = false;
+    this.playLayers(this.index, true);
     this.gpu?.activate(incoming);
     // Focus inside the leaving slide would be dropped to <body> by `inert`; the incoming slide is
     // still inert until the transition ends, so `finish()` hands the focus over.

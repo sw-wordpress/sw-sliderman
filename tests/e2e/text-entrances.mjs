@@ -24,7 +24,14 @@ const config = {
         {
           id: preset,
           animation: {
-            enter: { preset, startMs: 2000, durationMs: 3000, easing: 'linear', distance: 0 },
+            enter: {
+              ...(preset === 'chars-fly' ? { flyFrom: 'right', bounce: true } : {}),
+              preset,
+              startMs: 2000,
+              durationMs: 3000,
+              easing: 'linear',
+              distance: 0,
+            },
             exit: { mode: 'slide-end' },
           },
         },
@@ -32,7 +39,7 @@ const config = {
     }),
   ),
 };
-const content = 'Hi, <strong>Ä👩‍💻</strong><br><a href="#link">OK</a>';
+const content = 'AV, <strong>Ä👩‍💻</strong><br><a href="#link">OK</a>';
 try {
   await page.setContent(`<section class="sws-slider" data-sws-slider>
     <div class="sws-viewport">${config.slides
@@ -41,7 +48,7 @@ try {
           { id },
           index,
         ) => `<div class="sws-slide ${index ? '' : 'sws-is-active'}" ${index ? 'hidden inert' : ''}>
-      <div class="sws-stage" style="height:300px"><div class="sws-layer" data-sws-layer="${id}">
+      <div class="sws-stage" style="height:300px"><div class="sws-layer" style="left:200px;top:80px;width:300px;font:42px serif;letter-spacing:2px" data-sws-layer="${id}">
       <div class="sws-layer__anim"><div class="sws-layer__body"><h2 class="sws-text">${content}</h2></div></div></div></div></div>`,
       )
       .join('')}</div>
@@ -61,6 +68,40 @@ try {
       { timeout: 4000 },
     );
     const text = page.locator(selector);
+    let positions;
+    if (id.startsWith('chars-')) {
+      const result = await text.evaluate((el) => {
+        const [first, second] = el.getAnimations({ subtree: true });
+        first.pause();
+        first.currentTime = 2000;
+        const start = first.effect.target.getBoundingClientRect().left;
+        first.currentTime = 2000 + 1200 * 0.76;
+        const bounce = first.effect.target.getBoundingClientRect().left;
+        first.currentTime = first.effect.getComputedTiming().endTime - 0.01;
+        second.pause();
+        second.currentTime = second.effect.getComputedTiming().endTime - 0.01;
+        const position = (node) => {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const rect = range.getBoundingClientRect();
+          return [rect.left, rect.top];
+        };
+        const measurement = {
+          outside: start >= window.innerWidth,
+          overshoot: first.effect.target.getBoundingClientRect().left - bounce,
+          positions: [first, second].map((a) => position(a.effect.target)),
+          overflow: getComputedStyle(el.parentElement).overflow,
+        };
+        first.currentTime = second.currentTime = 2000;
+        return measurement;
+      });
+      if (id === 'chars-fly') {
+        assert.equal(result.outside, true);
+        assert.equal(result.overflow, 'visible');
+        assert.ok(result.overshoot > 0 && result.overshoot <= 8);
+      }
+      positions = result.positions;
+    }
     const states = await text.evaluate((el) => {
       const animations = el.getAnimations({ subtree: true });
       return animations.map((animation) => {
@@ -76,6 +117,19 @@ try {
     assert.equal(states.at(-1), '0');
     await text.locator('a span').first().waitFor({ state: 'detached', timeout: 2000 });
     assert.equal(await text.innerHTML(), content);
+    if (positions) {
+      const expected = await text.evaluate((el) => {
+        const node = el.firstChild;
+        return [0, 1].map((index) => {
+          const range = document.createRange();
+          range.setStart(node, index);
+          range.setEnd(node, index + 1);
+          const rect = range.getBoundingClientRect();
+          return [rect.left, rect.top];
+        });
+      });
+      positions.flat().forEach((value, i) => assert.ok(Math.abs(value - expected.flat()[i]) < 0.1));
+    }
     await page.locator('.sws-next').click();
   }
   await page.waitForSelector('.sws-text a span', { state: 'attached', timeout: 3000 });

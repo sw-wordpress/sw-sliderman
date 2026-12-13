@@ -1,4 +1,4 @@
-import { ANIMATION_PRESETS, ENTER_PRESETS, EASINGS } from '@shared/types';
+import { ANIMATION_PRESETS, ENTER_PRESETS, EASINGS, FLY_DIRECTIONS } from '@shared/types';
 import type {
   AnimationPhase,
   Breakpoints,
@@ -48,6 +48,9 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback
 function phase(value: unknown, enter = false): AnimationPhase {
   const raw = isObject(value) ? value : {};
   return {
+    ...(enter && raw.preset === 'chars-fly'
+      ? { flyFrom: oneOf(raw.flyFrom, FLY_DIRECTIONS, 'left'), bounce: raw.bounce === true }
+      : {}),
     preset: oneOf(raw.preset, enter ? ENTER_PRESETS : ANIMATION_PRESETS, 'none'),
     startMs: num(raw.startMs, 0),
     durationMs: num(raw.durationMs, 0),

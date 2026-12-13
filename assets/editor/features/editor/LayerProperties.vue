@@ -258,6 +258,10 @@ const easingOptions = EASINGS.map((value) => ({ value, label: value }));
 
 function setEnter<K extends keyof AnimationPhase>(key: K, value: AnimationPhase[K]): void {
   editor.updateLayer(props.layer.id, (layer) => {
+    if (key === 'preset' && value !== 'chars-fly') {
+      delete layer.animation.enter.flyFrom;
+      delete layer.animation.enter.bounce;
+    }
     Object.assign(layer.animation.enter, { [key]: value });
   });
 }
@@ -939,6 +943,28 @@ const animationSummary = computed(() => {
         @update:model-value="(v) => setEnter('preset', v)"
       />
       <div v-if="layer.animation.enter.preset !== 'none'" class="sws-props__grid">
+        <template v-if="layer.animation.enter.preset === 'chars-fly'">
+          <q-select
+            :model-value="layer.animation.enter.flyFrom ?? 'left'"
+            :options="[
+              { value: 'left', label: __('From the left') },
+              { value: 'right', label: __('From the right') },
+              { value: 'top', label: __('From above') },
+              { value: 'bottom', label: __('From below') },
+            ]"
+            emit-value
+            map-options
+            dense
+            outlined
+            :label="__('Direction')"
+            @update:model-value="(v) => setEnter('flyFrom', v)"
+          />
+          <q-checkbox
+            :model-value="layer.animation.enter.bounce ?? false"
+            :label="__('Bounce')"
+            @update:model-value="(v) => setEnter('bounce', v)"
+          />
+        </template>
         <NumberField
           :model-value="layer.animation.enter.startMs"
           :label="__('Start')"

@@ -6,14 +6,54 @@ import { isTextEntrance, type TextEntrance } from '@shared/types';
 const MAX_LETTERS = 160;
 const active = new WeakMap<HTMLElement, () => void>();
 
-function framesFor(preset: TextEntrance): Keyframe[] {
+type Offset = { x: number; y: number };
+
+function flight(
+  phase: ScheduledPhase,
+  rect: DOMRect,
+  local: (x: number, y: number) => Offset,
+): Keyframe[] {
+  const edge = phase.flyFrom ?? 'left';
+  const horizontal = edge === 'left' || edge === 'right';
+  const sign = edge === 'left' || edge === 'top' ? -1 : 1;
+  const margin = Math.max(rect.width, rect.height);
+  const distance = {
+    left: rect.right,
+    right: window.innerWidth - rect.left,
+    top: rect.bottom,
+    bottom: window.innerHeight - rect.top,
+  }[edge];
+  const move = (amount: number) => {
+    const { x, y } = local(horizontal ? sign * amount : 0, horizontal ? 0 : sign * amount);
+    return `translate(${x}px, ${y}px)`;
+  };
+  const frames: Keyframe[] = [
+    { opacity: 0, transform: `${move(distance + margin)} rotate(${sign * 90}deg)` },
+    { opacity: 1, offset: 0.12 },
+  ];
+  if (phase.bounce) {
+    const overshoot = Math.min(8, margin * 0.15);
+    frames.push(
+      { transform: move(-overshoot), offset: 0.76 },
+      { transform: move(overshoot * 0.3), offset: 0.9 },
+    );
+  }
+  return [...frames, { opacity: 1, transform: 'none' }];
+}
+
+function framesFor(
+  preset: TextEntrance,
+  phase: ScheduledPhase,
+  rect: DOMRect,
+  local: (x: number, y: number) => Offset,
+): Keyframe[] {
   const end = { opacity: 1, transform: 'none' };
   switch (preset) {
     case 'typewriter':
     case 'typewriter-natural':
       return [{ opacity: 0 }, { opacity: 1 }];
     case 'chars-fly':
-      return [{ opacity: 0, transform: 'translateX(-1em) rotate(-75deg)' }, end];
+      return flight(phase, rect, local);
     case 'chars-wave':
       return [
         { opacity: 0, transform: 'translateY(0.7em)' },
@@ -47,37 +87,68 @@ function splitText(text: HTMLElement, moving: boolean) {
   const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
   const parts: { original: Node; wrapper: HTMLElement }[] = [];
   const letters: HTMLElement[] = [];
+  const ranges: Range[] = [];
   for (let original = walker.nextNode(); original; original = walker.nextNode()) {
     const wrapper = document.createElement('span');
-    let word: HTMLElement | null = null;
-    for (const { segment } of segmenter.segment(original.textContent ?? '')) {
+    // Keep the entire run in flow so kerning and wrapping survive the animation.
+    const node = moving ? original.cloneNode() : null;
+    if (node) {
+      wrapper.style.position = 'relative';
+      const source = document.createElement('span');
+      source.style.opacity = '0';
+      source.append(node);
+      wrapper.append(source);
+    }
+    for (const { segment, index } of segmenter.segment(original.textContent ?? '')) {
       if (/^\s+$/u.test(segment)) {
-        wrapper.append(segment);
-        word = null;
+        if (!moving) wrapper.append(segment);
         continue;
       }
       if (letters.length >= MAX_LETTERS) return null;
-      // Keep words together despite the inline-block needed for individual transforms.
-      if (moving && !word) {
-        word = document.createElement('span');
-        word.style.display = 'inline-block';
-        word.style.maxWidth = '100%';
-        wrapper.append(word);
-      }
       const letter = document.createElement('span');
-      if (moving) letter.style.display = 'inline-block';
+      if (node) {
+        const range = document.createRange();
+        range.setStart(node, index);
+        range.setEnd(node, index + segment.length);
+        ranges.push(range);
+        letter.setAttribute('aria-hidden', 'true');
+        letter.style.cssText = 'position:absolute;left:0;top:0;white-space:pre;pointer-events:none';
+      }
       letter.textContent = segment;
-      (word ?? wrapper).append(letter);
+      wrapper.append(letter);
       letters.push(letter);
     }
     parts.push({ original, wrapper });
   }
   if (!letters.length) return null;
   for (const { original, wrapper } of parts) original.parentNode?.replaceChild(wrapper, original);
+  const body = text.closest<HTMLElement>('.sws-layer__body');
+  const overflow = body?.style.overflow;
+  if (body && moving) body.style.overflow = 'visible';
+  const transform = body && getComputedStyle(body).transform;
+  const inverse = transform && transform !== 'none' ? new DOMMatrix(transform).inverse() : null;
+  const local = (x: number, y: number) => inverse?.transformPoint({ x, y }) ?? { x, y };
+  // Measure both text baselines before writing any offsets. Range excludes line-height leading.
+  const positions = ranges.map((range, i) => {
+    const letter = letters[i];
+    if (!letter) return null;
+    const target = range.getBoundingClientRect();
+    const copy = document.createRange();
+    copy.selectNodeContents(letter);
+    const origin = copy.getBoundingClientRect();
+    return { target, ...local(target.left - origin.left, target.top - origin.top) };
+  });
+  positions.forEach((position, i) => {
+    const letter = letters[i];
+    if (!position || !letter) return;
+    letter.style.left = `${position.x}px`;
+    letter.style.top = `${position.y}px`;
+  });
   function restore(): void {
+    if (body && moving) body.style.overflow = overflow ?? '';
     for (const { original, wrapper } of parts) wrapper.replaceWith(original);
   }
-  return { letters, restore };
+  return { letters, restore, positions, local };
 }
 
 /** Both players own pause/cancel. Restore only our text nodes, retaining links and rich markup. */
@@ -94,14 +165,17 @@ export function playEntrance(el: HTMLElement, phase: ScheduledPhase, scale: numb
   const starts = beats(letters, preset === 'typewriter-natural');
   const last = starts.at(-1) ?? 0;
   const duration = typing ? Math.min(1, durationMs) : durationMs * (last ? 0.4 : 1);
-  const frames = framesFor(preset);
+
   const animations = letters.map((letter, index) =>
-    letter.animate(frames, {
-      delay: delayMs + (last ? ((starts[index] ?? 0) / last) * (durationMs - duration) : 0),
-      duration,
-      easing: typing ? 'steps(1, end)' : phase.easing,
-      fill: 'backwards',
-    }),
+    letter.animate(
+      framesFor(preset, phase, split.positions[index]?.target ?? new DOMRect(), split.local),
+      {
+        delay: delayMs + (last ? ((starts[index] ?? 0) / last) * (durationMs - duration) : 0),
+        duration,
+        easing: typing ? 'steps(1, end)' : phase.easing,
+        fill: 'backwards',
+      },
+    ),
   );
   function cleanup(): void {
     if (active.get(el) !== cleanup) return;

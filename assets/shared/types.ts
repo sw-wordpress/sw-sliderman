@@ -140,7 +140,11 @@ export function isTextEntrance(preset: AnimationPreset): preset is TextEntrance 
 export const EASINGS = ['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out'] as const;
 export type Easing = (typeof EASINGS)[number];
 
+export const FLY_DIRECTIONS = ['left', 'right', 'top', 'bottom'] as const;
+
 export interface AnimationPhase {
+  readonly flyFrom?: (typeof FLY_DIRECTIONS)[number];
+  readonly bounce?: boolean;
   readonly preset: AnimationPreset;
   readonly startMs: number;
   readonly durationMs: number;

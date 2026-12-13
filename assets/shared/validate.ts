@@ -4,6 +4,7 @@ import { LIMITS } from './limits';
 import {
   ANIMATION_PRESETS,
   ENTER_PRESETS,
+  FLY_DIRECTIONS,
   EASINGS,
   OVERRIDABLE_STYLE_KEYS,
   SCHEMA_VERSION,
@@ -382,7 +383,18 @@ function validateAnimation(ctx: Context, value: unknown, path: string, text: boo
   if (!animation) return;
   let enterEnd: number | null = null;
   if (present(animation, 'enter')) {
-    const enter = object(ctx, animation.enter, `${path}/enter`, PHASE_KEYS);
+    const fly = text && isObject(animation.enter) && animation.enter.preset === 'chars-fly';
+    const enter = object(
+      ctx,
+      animation.enter,
+      `${path}/enter`,
+      PHASE_KEYS,
+      fly ? ['flyFrom', 'bounce'] : [],
+    );
+    if (enter && fly) {
+      enumeration(ctx, enter, 'flyFrom', `${path}/enter`, FLY_DIRECTIONS);
+      bool(ctx, enter, 'bounce', `${path}/enter`);
+    }
     if (enter) {
       validatePhase(ctx, enter, `${path}/enter`, text);
       if (validAnimationNumber(enter.startMs) && validAnimationNumber(enter.durationMs)) {

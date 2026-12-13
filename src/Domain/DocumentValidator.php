@@ -477,7 +477,12 @@ final class DocumentValidator {
 		}
 		$enter_end = null;
 		if ( property_exists( $animation, 'enter' ) ) {
-			$enter = $this->object( $animation->enter, $path . '/enter', self::PHASE_KEYS );
+			$fly   = $text && 'chars-fly' === ( $animation->enter->preset ?? null );
+			$enter = $this->object( $animation->enter, $path . '/enter', self::PHASE_KEYS, $fly ? array( 'flyFrom', 'bounce' ) : array() );
+			if ( null !== $enter && $fly ) {
+				$this->enumeration( $enter, 'flyFrom', $path . '/enter', array( 'left', 'right', 'top', 'bottom' ) );
+				$this->bool( $enter, 'bounce', $path . '/enter' );
+			}
 			if ( null !== $enter ) {
 				$this->validate_phase( $enter, $path . '/enter', $text );
 				if ( property_exists( $enter, 'startMs' ) && property_exists( $enter, 'durationMs' )

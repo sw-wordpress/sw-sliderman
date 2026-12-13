@@ -11,6 +11,10 @@ function play(el: HTMLElement, preset: TextEntrance) {
 }
 
 function setup(content: string) {
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', {
+    configurable: true,
+    value: () => new DOMRect(100, 50, 20, 30),
+  });
   const el = document.createElement('div');
   el.innerHTML = `<h2 class="sws-text">${content}</h2>`;
   const animate = vi.fn((_frames: Keyframe[], _options: KeyframeAnimationOptions) => {
@@ -32,6 +36,7 @@ function setup(content: string) {
 
 afterEach(() => {
   Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+  Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
 });
 
 describe('text entrances', () => {
@@ -51,6 +56,36 @@ describe('text entrances', () => {
     expect(el.innerHTML).toBe(before);
     expect(el.querySelector('a')).toBe(link);
   });
+
+  it.each(['left', 'right', 'top', 'bottom'] as const)(
+    'flies from %s with optional rebound',
+    (flyFrom) => {
+      const { el, animate } = setup('A');
+      const phase = {
+        preset: 'chars-fly',
+        durationMs: 1000,
+        delayMs: 0,
+        easing: 'linear',
+        distance: 0,
+        flyFrom,
+      } as const;
+      playEntrance(el, phase, 1);
+      playEntrance(el, { ...phase, bounce: true }, 1);
+      const plain = animate.mock.calls[0]?.[0];
+      const bounce = animate.mock.calls[1]?.[0];
+      const origin = {
+        left: '-150px, 0px',
+        right: `${window.innerWidth - 70}px, 0px`,
+        top: '0px, -110px',
+        bottom: `0px, ${window.innerHeight - 20}px`,
+      };
+      expect(plain?.[0]?.transform).toContain(`translate(${origin[flyFrom]})`);
+      expect(plain).toHaveLength(3);
+      expect(bounce).toHaveLength(5);
+      expect(bounce?.[0]).toEqual(plain?.[0]);
+      expect(bounce?.at(-1)).toEqual({ transform: 'none', opacity: 1 });
+    },
+  );
 
   it('pauses longer after punctuation only for natural typing', () => {
     const { el, animate } = setup('A.BC');

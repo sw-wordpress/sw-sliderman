@@ -142,7 +142,9 @@
           },
           "animation": {
             "enter": {
-              "preset": "typewriter-natural",
+              "preset": "chars-fly",
+              "flyFrom": "right",
+              "bounce": true,
               "startMs": 0,
               "durationMs": 500,
               "easing": "ease-out",
