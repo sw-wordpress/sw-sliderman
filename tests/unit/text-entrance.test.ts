@@ -37,6 +37,9 @@ function setup(content: string) {
 afterEach(() => {
   Reflect.deleteProperty(HTMLElement.prototype, 'animate');
   Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
+  Reflect.deleteProperty(document, 'fonts');
+  vi.unstubAllGlobals();
+  document.body.replaceChildren();
 });
 
 describe('text entrances', () => {
@@ -108,6 +111,70 @@ describe('text entrances', () => {
     expect(el.querySelectorAll('[aria-hidden]')).toHaveLength(2);
     scrub.abort();
     expect(el.innerHTML).toBe(before);
+  });
+
+  it.each(['resize', 'font width', 'font height'])(
+    'restores text and clipping when delayed positions become stale after a %s change',
+    async (change) => {
+      const { el } = setup('AV');
+      const container = document.createElement('section');
+      container.className = 'sws-slider';
+      container.style.width = '800px';
+      const body = document.createElement('div');
+      body.className = 'sws-layer__body';
+      body.style.overflow = 'hidden';
+      body.append(...el.childNodes);
+      el.append(body);
+      container.append(el);
+      document.body.append(container);
+      const original = body.innerHTML;
+      const fonts = new EventTarget();
+      Object.defineProperty(document, 'fonts', { configurable: true, value: fonts });
+      const observe = vi.fn();
+      const disconnect = vi.fn();
+      let resize = () => {};
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe = observe;
+          disconnect = disconnect;
+          constructor(callback: () => void) {
+            resize = callback;
+          }
+        },
+      );
+      const animations = play(el, 'chars-fly');
+      expect(observe).toHaveBeenCalledWith(container);
+      resize();
+      fonts.dispatchEvent(new Event('loadingdone'));
+      expect(body.style.overflow).toBe('visible');
+      expect(body.querySelectorAll('[aria-hidden]')).toHaveLength(2);
+      if (change === 'resize') {
+        container.style.width = '400px';
+        resize();
+      } else {
+        const width = change === 'font width' ? 22 : 20;
+        Object.defineProperty(Range.prototype, 'getBoundingClientRect', {
+          configurable: true,
+          value: () => new DOMRect(100, 50, width, 34),
+        });
+        fonts.dispatchEvent(new Event('loadingdone'));
+      }
+      expect(body.innerHTML).toBe(original);
+      expect(body.style.overflow).toBe('hidden');
+      expect(disconnect).toHaveBeenCalledOnce();
+      const results = await Promise.allSettled(animations.map((animation) => animation.finished));
+      expect(results.every((result) => result.status === 'rejected')).toBe(true);
+    },
+  );
+
+  it('keeps a single grapheme visible for the full phase and bounds whitespace-heavy input', () => {
+    const { el, animate } = setup('Ä');
+    play(el, 'chars-pop');
+    expect(animate.mock.calls[0]?.[1]).toMatchObject({ duration: 1000, delay: 250 });
+    const long = setup('A' + ' '.repeat(1280));
+    play(long.el, 'chars-wave');
+    expect(long.animate.mock.instances[0]).toBe(long.el);
   });
 
   it('pauses longer after punctuation only for natural typing', () => {
