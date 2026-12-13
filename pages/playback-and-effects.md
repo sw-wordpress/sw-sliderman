@@ -26,7 +26,7 @@ Select a text layer and open **Animation → Entrance**. Try **Typewriter** for 
 
 **Letter wave** lifts letters in sequence and **Letter pop** briefly enlarges them. Easing applies to each moving character. Check line breaks on smaller screens, especially with tight spacing or mixed formatting.
 
-The player fades the whole layer if grapheme segmentation is unavailable or the text exceeds 160 non-whitespace characters or 1,280 UTF-16 code units. Reduced motion skips the entrance entirely.
+The player fades the whole layer if grapheme segmentation is unavailable or the text exceeds 160 non-whitespace characters or 1,280 UTF-16 code units. Fly-in, wave and pop also fade the whole layer for joined scripts such as Arabic to preserve connected letter forms. Reduced motion skips the entrance entirely.
 
 ## Optional slide effects
 

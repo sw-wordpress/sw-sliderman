@@ -10,6 +10,7 @@
 ### Bugs
 
 - Keep letter spacing and line breaks stable when fly-in, wave and pop animations finish. Restore responsive text immediately if the slider width or font metrics change during playback.
+- Preserve connected letters in scripts such as Arabic by fading the full text layer for fly-in, wave and pop.
 
 ### Other topics
 

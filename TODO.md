@@ -393,7 +393,7 @@ Die [Zeitleiste](docs/document-model.md#animation) schreibt die bestehenden Anim
 - [ ] M9.07 Kompatibilitätsversionen und Deaktivierungsverhalten für Erweiterungen definieren.
 - [ ] M9.08 Je Effekt Browser-, Leistungs-, Zugänglichkeits- und Import/Export-Nachweise erbringen.
 
-**Textaufbau (M9.04):** Fünf Eingänge mit gemeinsamem Player und begrenzter Zeichenzahl ergänzt. Einflug vom Bildschirmrand mit Richtung und optionalem Abprallen. Zeichenpositionen, Breitenänderung und simulierten Schriftwechsel in Chromium geprüft (`tests/e2e/text-entrances.mjs`). [Bedienung](pages/playback-and-effects.md#text-entrances). Schrift- und Browsermatrix sowie praktische Abnahme offen.
+**Textaufbau (M9.04):** Fünf Eingänge mit gemeinsamem Player und begrenzter Zeichenzahl ergänzt. Einflug vom Bildschirmrand mit Richtung und optionalem Abprallen. Zeichenpositionen, Breitenänderung und simulierten Schriftwechsel in Chromium geprüft (`tests/e2e/text-entrances.mjs`). [Bedienung](pages/playback-and-effects.md#text-entrances). Einblendung verbundener Schriften per Vitest geprüft. Schrift- und Browsermatrix sowie praktische Abnahme offen.
 
 **Erstes Paket (05.11.2026):** Slide-Schalter für Tiefe/Lichtreflex und zwei Maskenpresets umgesetzt; gemeinsamer Player in Vorschau/Frontend, separates optionales Frontend-Bundle, Reduced-Motion-Abbruch. Vertrag und praktische Prüfschritte: [Effekte](docs/effects.md). Automatisierte Nachweise: gemeinsame PHP-/TS-Fixtures, Editor-Historie/Speichern, WordPress-Veröffentlichung, Chromium bei 1180/820/375 px. M9.02–M9.08 bleiben wegen weiterem Umfang, Browsermatrix, Import/Export und praktischer Abnahme offen.
 

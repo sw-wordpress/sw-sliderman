@@ -135,6 +135,23 @@ describe('text entrances', () => {
     expect(el.firstChild?.firstChild).toBe(node);
   });
 
+  it.each(['chars-fly', 'chars-wave', 'chars-pop'] as const)(
+    '%s fades the intact layer for contextually joined scripts',
+    (preset) => {
+      for (const content of ['Hello <strong>سلام</strong>', 'ܫܠܡܐ', 'ᠮᠣᠩᠭᠣᠯ']) {
+        const { el, animate } = setup(content);
+        const before = el.innerHTML;
+        expect(play(el, preset)).toHaveLength(1);
+        expect(animate.mock.instances[0]).toBe(el);
+        expect(animate.mock.calls[0]?.[0]).toEqual([
+          { opacity: 0, transform: 'none' },
+          { opacity: 1, transform: 'none' },
+        ]);
+        expect(el.innerHTML).toBe(before);
+      }
+    },
+  );
+
   it.each([' ', 'x'.repeat(161)])('falls back without changing empty or long text', (content) => {
     const { el, animate } = setup(content);
     const before = el.innerHTML;

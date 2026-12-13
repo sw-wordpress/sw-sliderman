@@ -4,6 +4,10 @@ import { isTextEntrance, type TextEntrance } from '@shared/types';
 
 // Bound both DOM growth and concurrent Web Animations per headline.
 const MAX_LETTERS = 160;
+
+// Isolated glyphs lose their contextual forms even at the correct coordinates.
+const JOINED_SCRIPT =
+  /[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Mongolian}\p{Script=Nko}\p{Script=Adlam}\p{Script=Mandaic}\p{Script=Manichaean}\p{Script=Phags_Pa}\p{Script=Psalter_Pahlavi}\p{Script=Hanifi_Rohingya}\p{Script=Sogdian}]/u;
 const active = new WeakMap<HTMLElement, () => void>();
 
 type Offset = { x: number; y: number };
@@ -81,8 +85,9 @@ function beats(letters: HTMLElement[], natural: boolean): number[] {
 }
 
 function splitText(text: HTMLElement, moving: boolean) {
-  if (typeof Intl.Segmenter !== 'function' || (text.textContent?.length ?? 0) > MAX_LETTERS * 8)
-    return null;
+  const content = text.textContent ?? '';
+  if (typeof Intl.Segmenter !== 'function' || content.length > MAX_LETTERS * 8) return null;
+  if (moving && JOINED_SCRIPT.test(content)) return null;
   const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
   const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
   const parts: { original: Node; wrapper: HTMLElement }[] = [];
