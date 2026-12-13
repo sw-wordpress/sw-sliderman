@@ -21,67 +21,36 @@ fi
 
 echo ">> assembling plugin tree"
 mkdir -p "$STAGE/$NAME"
-# Untracked, not ignored files (local notes, experiments) are never shipped.
-UNTRACKED="$STAGE/untracked.txt"
-if git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  git -C "$ROOT" ls-files --others --exclude-standard | sed 's|^|/|' > "$UNTRACKED"
-else
-  : > "$UNTRACKED"
+# The index limits the file list. Read bytes from the checkout so the signing workflow can
+# embed the public key before packaging. Generated assets come from the known build outputs.
+git -C "$ROOT" ls-files -z -- \
+  LICENSE README.md sw-sliderman.php uninstall.php composer.json composer.lock \
+  docs fonts includes schemas src templates 'languages/*.mo' 'languages/*.json' \
+  ':(exclude)docs/adr/**' ':(exclude)languages/src/**' > "$STAGE/tracked"
+rsync --from0 --files-from="$STAGE/tracked" --links "$ROOT/" "$STAGE/$NAME/"
+(
+  cd "$ROOT"
+  find build/admin build/block build/editor build/gpu build/runtime \
+    -type d -name '.*' -prune -o -type f ! -name '.*' -print0
+) > "$STAGE/compiled"
+rsync --from0 --files-from="$STAGE/compiled" "$ROOT/" "$STAGE/$NAME/"
+if [ -n "$(find "$STAGE/$NAME" -type l -print -quit)" ]; then
+  echo "Unexpected symlink in release inputs" >&2
+  exit 1
 fi
-rsync -a --exclude-from="$UNTRACKED" --exclude-from=- "$ROOT/" "$STAGE/$NAME/" <<'EXCLUDES'
-.git
-.gitignore
-.editorconfig
-.prettierrc.json
-.prettierignore
-.phpunit.cache
-.phpstan.cache
-/.phpstan.cache/
-/phpstan.neon*
-.phpcs*.cache
-/vendor
-/.github
-/node_modules
-/pages
-/assets
-/tests
-/tools
-/bin
-/coverage
-/.scannerwork
-/sonar-project.properties
-/dist
-/build/editor/.vite
-/languages/src
-/languages/*.pot
-/docs/adr
-eslint.config.js
-tsconfig.json
-env.d.ts
-vite.*.config.ts
-vitest.config.ts
-package.json
-package-lock.json
-phpunit.xml.dist
-phpstan.neon.dist
-phpcs.xml.dist
-Makefile
-PLAN.md
-CODE-STYLE.md
-TODO.md
-AGENTS.md
-composer.lock
-EXCLUDES
 
 echo ">> installing the production autoloader"
-cp "$ROOT/composer.json" "$ROOT/composer.lock" "$STAGE/$NAME/"
 (cd "$STAGE/$NAME" && composer validate --strict && composer install --no-dev --prefer-dist --optimize-autoloader --classmap-authoritative --no-interaction --no-progress --no-scripts)
 rm -f "$STAGE/$NAME/composer.lock"
 php "$ROOT/tests/package-smoke.php" "$STAGE/$NAME"
 
 mkdir -p "$OUT"
 VERSION="$(grep -m1 "Version:" "$ROOT/sw-sliderman.php" | awk '{print $NF}')"
-# zip -r would update an existing archive and keep files that no longer exist: always start fresh.
-rm -f "$OUT/$NAME-$VERSION.zip"
-(cd "$STAGE" && zip -qr "$OUT/$NAME-$VERSION.zip" "$NAME")
+# Normalize ZIP metadata and entry order for identical outputs from identical inputs.
+export LC_ALL=C TZ=UTC
+find "$STAGE/$NAME" -type f -exec chmod 0644 {} +
+find "$STAGE/$NAME" -type d -exec chmod 0755 {} +
+find "$STAGE/$NAME" -exec touch -t 198001010000 {} +
+(cd "$STAGE" && find "$NAME" -type f -print | sort | zip -qX "$STAGE/package.zip" -@)
+mv -f "$STAGE/package.zip" "$OUT/$NAME-$VERSION.zip"
 echo ">> $OUT/$NAME-$VERSION.zip"

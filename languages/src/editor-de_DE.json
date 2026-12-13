@@ -542,5 +542,21 @@
   "Existing resource IDs refer to different content. New IDs will be assigned:": "Vorhandene Ressourcenkennungen verweisen auf andere Inhalte. Neue Kennungen werden vergeben:",
   "Import progress: %s of %s steps.": "Importfortschritt: %s von %s Schritten.",
   "Check import status": "Importstatus prüfen",
-  "The import status is uncertain. Check its status before retrying.": "Der Importstatus ist unklar. Vor einem erneuten Versuch muss der Status geprüft werden."
+  "The import status is uncertain. Check its status before retrying.": "Der Importstatus ist unklar. Vor einem erneuten Versuch muss der Status geprüft werden.",
+  "%1$s · %2$s": "%1$s · %2$s",
+  "%s s": "%s s",
+  "%s %%": "%s %%",
+  "Add a layer to edit its animation.": "Eine Ebene hinzufügen, um ihre Animation zu bearbeiten.",
+  "Add entrance": "Einblendung hinzufügen",
+  "Add exit": "Ausblendung hinzufügen",
+  "Copy animation": "Animation kopieren",
+  "Duration (ms)": "Dauer (ms)",
+  "Paste animation": "Animation einfügen",
+  "Pause timeline": "Zeitleiste anhalten",
+  "Play timeline": "Zeitleiste abspielen",
+  "Playhead": "Abspielposition",
+  "Return to editing": "Zurück zur Bearbeitung",
+  "Start (ms)": "Start (ms)",
+  "Timeline": "Zeitleiste",
+  "Timeline zoom": "Zeitleisten-Zoom"
 }

@@ -15,7 +15,7 @@ import type { Preview } from '@gpu/preview';
  * (loaded lazily as its own chunk). Without WebGL2, with reduced motion, or for an unknown effect
  * type the static image or a placeholder stays.
  */
-const props = defineProps<{ layer: EffectLayer }>();
+const props = defineProps<{ layer: EffectLayer; staticPreview?: boolean }>();
 const editor = useEditorStore();
 const host = ref<HTMLElement | null>(null);
 const state = ref('idle');
@@ -52,7 +52,7 @@ const reducedMotion = (): boolean => window.matchMedia('(prefers-reduced-motion:
 async function start(): Promise<void> {
   const element = host.value;
   const effect = info.value;
-  if (!element || !effect) return;
+  if (!element || !effect || props.staticPreview) return;
   const token = ++startToken;
   moduleLoaded ??= await import('@gpu/preview');
   if (disposed || !host.value || token !== startToken) return;
@@ -80,7 +80,7 @@ function stop(): void {
   state.value = 'idle';
 }
 
-watch(identity, () => {
+watch([identity, () => props.staticPreview], () => {
   stop();
   void start();
 });

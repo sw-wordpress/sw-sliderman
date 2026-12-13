@@ -1,5 +1,5 @@
 /**
- * Gutenberg block in the real block editor of the local dev site (TODO M4.12; not part of CI).
+ * Gutenberg block in the real block editor of an isolated or local test site (TODO M4.12).
  * Creates and removes `E2E Block*` sliders and pages. Usage: node tests/e2e/block.mjs
  */
 import { execFileSync } from 'node:child_process';
@@ -79,23 +79,24 @@ try {
     JSON.stringify(type),
   );
   check('block declares the sliderId attribute', type.attributes.includes('sliderId'));
+  // Insert through the inserter search, like an editor would.
+  await page.evaluate(() => window.wp.data.dispatch('core/edit-post')?.closeGeneralSidebar?.());
+  const inserter = page.locator('button.editor-document-tools__inserter-toggle');
+  await inserter.waitFor();
+  const closeDialog = page.getByRole('dialog').getByRole('button', { name: /^(Close|Schließen)$/i });
+  if (await closeDialog.first().isVisible()) await closeDialog.first().click();
+  await inserter.click();
+  await page.locator('.block-editor-inserter__search input').fill('SliderMan');
+  await page
+    .locator('.block-editor-block-types-list__item', { hasText: type.title })
+    .first()
+    .click();
+
   // Recent WordPress renders the canvas in an iframe; older versions render in the page.
   const canvas =
     (await page.locator('iframe[name="editor-canvas"]').count()) > 0
       ? page.frameLocator('iframe[name="editor-canvas"]')
       : page;
-
-  // Insert through the inserter search, like an editor would.
-  await page.evaluate(() => window.wp.data.dispatch('core/edit-post')?.closeGeneralSidebar?.());
-  await page
-    .getByRole('button', { name: /Inserter|Block-Inserter|Inserter umschalten/i })
-    .first()
-    .click();
-  await page.getByRole('searchbox').first().fill('SliderMan');
-  await page
-    .getByRole('option', { name: new RegExp(type.title, 'i') })
-    .first()
-    .click();
   await canvas.locator('[data-type="sw-sliderman/slider"]').first().waitFor({ timeout: 15000 });
   check(
     'block inserted via the inserter',

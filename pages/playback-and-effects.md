@@ -16,7 +16,7 @@ Without JavaScript the first slide remains static and navigation controls are hi
 4. Use **Preview** to play the selected slide. The editor shows when the layer animation schedule requires a longer slide duration; the slide remains visible for at least that long.
 5. Save, inspect the saved draft preview, then publish and check navigation/links on the real page.
 
-A slide's duration is constrained to **1–60 seconds**, transitions to at most **3 seconds**, and individual animation durations to at most **10 seconds**. This editor provides entrance/exit settings, not a full keyframe timeline.
+A slide's duration is constrained to **1–60 seconds**, transitions to at most **3 seconds**, and individual animation durations to at most **10 seconds**. The timeline lets you move and resize entrance and exit clips and preview them with the playhead.
 
 ### Text entrances
 

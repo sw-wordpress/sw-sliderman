@@ -15,8 +15,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  preflight:
+    name: Test the release commit
+    permissions:
+      contents: read
+    uses: ./.github/workflows/tests.yml
+
   build:
     name: Build release zips
+    needs: preflight
     runs-on: ubuntu-latest
     environment: plugin-releases
 

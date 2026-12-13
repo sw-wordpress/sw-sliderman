@@ -1,6 +1,6 @@
 /**
- * Editor preview vs published frontend (M3.24), against the local development WordPress
- * (not part of CI): the reference document (tests/fixtures/documents/valid/basic.json without
+ * Editor preview vs published frontend (M3.24) against an isolated WordPress:
+ * the reference document (tests/fixtures/documents/valid/basic.json without
  * images and fonts) is published and measured at a desktop, tablet and mobile container width.
  *
  * Tolerance (documented in docs/testing.md): layer boxes may differ by 1 px + 0.5 % of the
@@ -8,8 +8,7 @@
  * Usage: node tests/e2e/parity.mjs [screenshot-dir]
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
@@ -18,11 +17,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const shots = process.argv[2] ?? join(here, '../../coverage/e2e-parity');
 mkdirSync(shots, { recursive: true });
 const helper = (...args) => JSON.parse(execFileSync('php', [join(here, 'wp-helper.php'), ...args], { encoding: 'utf8' }));
-const chrome = () => {
-  const base = join(homedir(), '.cache/ms-playwright');
-  const dir = readdirSync(base).filter((d) => /^chromium-\d+$/.test(d)).sort().pop();
-  return join(base, dir, 'chrome-linux/chrome');
-};
 const TOLERANCE_PX = 1;
 const TOLERANCE_RATIO = 0.001;
 const TOLERANCE_FONT_PX = 0.6;
@@ -48,7 +42,7 @@ for (const slide of reference.slides) {
 reference.settings.autoplay = false;
 
 const auth = helper('auth');
-const browser = await chromium.launch({ executablePath: chrome(), args: ['--no-sandbox'] });
+const browser = await chromium.launch({ executablePath: chromium.executablePath(), args: ['--no-sandbox'] });
 const admin = await browser.newContext({ viewport: { width: 1600, height: 1000 }, locale: 'de-DE' });
 await admin.addCookies(auth.cookies.map((c) => ({ ...c, domain: 'localhost', path: '/' })));
 const page = await admin.newPage();

@@ -148,11 +148,23 @@ function splitText(text: HTMLElement, moving: boolean) {
     if (body && moving) body.style.overflow = overflow ?? '';
     for (const { original, wrapper } of parts) wrapper.replaceWith(original);
   }
-  return { letters, restore, positions, local };
+  function metricsChanged(): boolean {
+    return ranges.some((range, i) => {
+      const before = positions[i]?.target;
+      const after = range.getBoundingClientRect();
+      return before && (before.width !== after.width || before.height !== after.height);
+    });
+  }
+  return { letters, restore, positions, local, metricsChanged };
 }
 
 /** Both players own pause/cancel. Restore only our text nodes, retaining links and rich markup. */
-export function playEntrance(el: HTMLElement, phase: ScheduledPhase, scale: number): Animation[] {
+export function playEntrance(
+  el: HTMLElement,
+  phase: ScheduledPhase,
+  scale: number,
+  scrub?: AbortSignal,
+): Animation[] {
   active.get(el)?.();
   const { preset, durationMs, delayMs } = phase;
   const typing = preset === 'typewriter' || preset === 'typewriter-natural';
@@ -185,18 +197,29 @@ export function playEntrance(el: HTMLElement, phase: ScheduledPhase, scale: numb
     const width = getComputedStyle(container).width;
     observer = new ResizeObserver(() => {
       if (active.get(el) !== cleanup || getComputedStyle(container).width === width) return;
-      cleanup();
-      animations.forEach((animation) => animation.cancel());
+      stop();
     });
     observer.observe(container);
   }
+  function stop(): void {
+    cleanup();
+    animations.forEach((animation) => animation.cancel());
+  }
+  function fontsLoaded(): void {
+    if (split && split.metricsChanged()) stop();
+  }
+  if (!typing) document.fonts?.addEventListener?.('loadingdone', fontsLoaded);
   function cleanup(): void {
     if (active.get(el) !== cleanup) return;
     observer?.disconnect();
+    document.fonts?.removeEventListener?.('loadingdone', fontsLoaded);
+    scrub?.removeEventListener('abort', cleanup);
     active.delete(el);
     restore();
   }
   active.set(el, cleanup);
-  void Promise.all(animations.map((animation) => animation.finished)).then(cleanup, cleanup);
+  // The playhead can seek backwards after all characters have reached their end time.
+  if (scrub) scrub.addEventListener('abort', cleanup, { once: true });
+  else void Promise.all(animations.map((animation) => animation.finished)).then(cleanup, cleanup);
   return animations;
 }

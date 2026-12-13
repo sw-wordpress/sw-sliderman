@@ -153,12 +153,20 @@ try {
         ?.getAnimations({ subtree: true })
         .some((animation) => animation.playState === 'running'),
     );
-    await page.locator('.sws-slider').evaluate(
-      (el, width) => {
-        el.style.width = `${width}px`;
-      },
-      850 - index * 100,
-    );
+    if (id === 'chars-wave') {
+      await text.evaluate((el) => {
+        document.fonts.dispatchEvent(new Event('loadingdone'));
+        if (!el.querySelector('a span')) throw new Error('Unrelated font stopped playback');
+        el.style.fontFamily = 'monospace';
+        document.fonts.dispatchEvent(new Event('loadingdone'));
+      });
+    } else
+      await page.locator('.sws-slider').evaluate(
+        (el, width) => {
+          el.style.width = `${width}px`;
+        },
+        850 - index * 100,
+      );
     await text.locator('a span').first().waitFor({ state: 'detached', timeout: 1000 });
     assert.equal(await text.innerHTML(), content);
     assert.equal(

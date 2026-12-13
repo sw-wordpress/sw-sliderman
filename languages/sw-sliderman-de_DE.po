@@ -52,6 +52,14 @@ msgstr "Der Slider-Editor benötigt JavaScript."
 msgid "Open source by Stefan Warnat – free to use, free to change, better together."
 msgstr "Open Source von Stefan Warnat – frei nutzbar, frei veränderbar, gemeinsam besser."
 
+#: src/Admin/DataSettings.php:33
+msgid "SW Sliderman data"
+msgstr "SW-Sliderman-Daten"
+
+#: src/Admin/DataSettings.php:50
+msgid "Permanently delete all sliders, revisions, published layouts and local fonts when the plugin is deleted. Files in the WordPress Media Library are kept."
+msgstr "Beim Löschen des Plugins alle Slider, Revisionen, veröffentlichten Layouts und lokalen Schriften dauerhaft entfernen. Dateien in der WordPress-Mediathek bleiben erhalten."
+
 #: src/Admin/DraftPreview.php:36
 #: src/Admin/DraftPreview.php:49
 msgid "This preview is not available."
@@ -530,15 +538,15 @@ msgstr "Bitte einen Namen mit höchstens 200 Zeichen eingeben."
 msgid "The version is missing or invalid."
 msgstr "Die Version fehlt oder ist ungültig."
 
-#: src/Rest/TemplateController.php:57
+#: src/Rest/TemplateController.php:61
 msgid "Image slider"
 msgstr "Bildslider"
 
-#: src/Rest/TemplateController.php:62
+#: src/Rest/TemplateController.php:66
 msgid "Text and button hero"
 msgstr "Hero mit Text und Button"
 
-#: src/Rest/TemplateController.php:67
+#: src/Rest/TemplateController.php:71
 msgid "Event announcement"
 msgstr "Veranstaltungshinweis"
 
@@ -551,3 +559,7 @@ msgstr "SW Sliderman benötigt PHP %1$s oder neuer. Installiert ist PHP %2$s."
 #: sw-sliderman.php:57
 msgid "SW Sliderman: the vendor directory is missing. Install the release package or run \"composer install\"."
 msgstr "SW Sliderman: Das vendor-Verzeichnis fehlt. Das Release-Paket installieren oder „composer install“ ausführen."
+
+#: uninstall.php:19
+msgid "SW Sliderman could not finish removing its data. Check the database and file permissions before trying again."
+msgstr "SW Sliderman konnte die Daten nicht vollständig löschen. Vor einem erneuten Versuch die Datenbank und die Dateiberechtigungen prüfen."

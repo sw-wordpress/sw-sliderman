@@ -1,6 +1,7 @@
 name: Tests and SonarQube
 on:
   pull_request: null
+  workflow_call: null
 permissions:
   contents: read
 jobs:
@@ -34,8 +35,8 @@ jobs:
       run: |-
         sudo apt-get install -y --no-install-recommends gettext >/dev/null
         bash bin/i18n.sh check
-    - name: Install release documentation test shell
-      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends zsh
+    - name: Install WordPress and release test tools
+      run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mariadb-client zsh
     - name: Install isolated WordPress test dependencies
       run: composer install --working-dir=tests/wp --prefer-dist --no-interaction --no-progress
     - name: Unit and contract coverage
@@ -45,8 +46,10 @@ jobs:
     - name: WordPress coverage
       working-directory: tests/wp
       run: vendor/bin/phpunit -c phpunit.xml.dist --coverage-clover ../../coverage/wordpress.xml
-    - name: Multisite updater regressions (sequential, shared database)
-      run: WP_MULTISITE=1 composer test:wp -- --filter VerifiedUpdatesTest --coverage-clover ../../coverage/multisite.xml
+    - name: Multisite updater and data-preservation regressions
+      run: WP_MULTISITE=1 composer test:wp -- --filter 'VerifiedUpdatesTest|DataLifecycleTest::test_multisite' --coverage-clover ../../coverage/multisite.xml
+    - name: Package roundtrip across two WordPress databases
+      run: SWS_TEST_DB_EXTERNAL=1 bash bin/test-packages-roundtrip.sh
     - name: Merge and normalize Clover paths
       run: php tests/coverage/merge.php coverage/unit.xml coverage/wordpress.xml coverage/multisite.xml
     - name: Upload Clover coverage
@@ -77,7 +80,7 @@ jobs:
         - wordpress: '6.6.*'
           php: '8.2'
         - wordpress: 'latest'
-          php: '8.3'
+          php: '8.5'
     env:
       SWS_TEST_DB_HOST: 127.0.0.1
       SWS_TEST_DB_PORT: '33078'
@@ -101,7 +104,8 @@ jobs:
           composer require --dev --with-all-dependencies --no-interaction --no-progress \
             "johnpbloch/wordpress-core:${{ matrix.wordpress }}" "wp-phpunit/wp-phpunit:${{ matrix.wordpress }}"
         else
-          composer update --with-all-dependencies --no-interaction --no-progress johnpbloch/wordpress-core wp-phpunit/wp-phpunit
+          composer require --dev --with-all-dependencies --no-interaction --no-progress \
+            'johnpbloch/wordpress-core:*@stable' 'wp-phpunit/wp-phpunit:*@stable'
         fi
     - name: WordPress integration tests
       working-directory: tests/wp
@@ -118,6 +122,11 @@ jobs:
         options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SWS_TEST_DB_PORT: '33078'
+      SWS_TEST_DB_USER: root
+      SWS_TEST_DB_PASSWORD: wordpress-test
     steps:
     - uses: actions/checkout@v7
     - uses: actions/setup-node@v7
@@ -131,22 +140,36 @@ jobs:
     - uses: shivammathur/setup-php@v2
       with:
         php-version: '8.2'
-        extensions: zip, sodium, mbstring
-        tools: composer:v2
+        extensions: zip, sodium, mbstring, mysqli, gd
+        tools: composer:v2, wp-cli
         coverage: none
-    - name: Build and verify signed package with disposable key
-      run: |
-        SWS_SKIP_ASSET_BUILD=1 bash bin/build-zip.sh "$RUNNER_TEMP/dist"
-        php tests/verify-built-release.php "$RUNNER_TEMP"/dist/sw-sliderman-*.zip
-    - name: Browser update policy
+    - name: Reproducible release ZIP and signature verification
+      run: bash tests/verify-release-zip.sh "$RUNNER_TEMP/zip"
+    - name: Chromium browser regressions
       run: |
         npx playwright-core install --with-deps chromium
-        node tests/e2e/verified-updates.mjs
+        for test in accessibility editor-effects-version fonts gpu-particles gpu-platform hero-effects package-layout runtime-regressions verified-updates; do
+          node "tests/e2e/$test.mjs"
+        done
+    - name: WordPress browser flows, native uninstall and backup restore
+      run: |
+        sudo apt-get update && sudo apt-get install -y --no-install-recommends mariadb-client
+        composer install --working-dir=tests/wp --prefer-dist --no-interaction --no-progress
+        SWS_TEST_DB_EXTERNAL=1 SWS_TEST_BROWSER=1 bash bin/test-release-wordpress.sh "$RUNNER_TEMP"/zip/sw-sliderman-*.zip
     - uses: actions/upload-artifact@v7
       with:
         name: js-coverage
         path: coverage/js/lcov.info
         if-no-files-found: error
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: wordpress-test
+          MARIADB_ROOT_HOST: '%'
+        ports:
+        - 33078:3306
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=20
   sonarqube:
     name: SonarQube Cloud
     needs:
@@ -155,9 +178,7 @@ jobs:
     if: |-
       (github.event_name == 'pull_request' &&
        github.event.pull_request.user.login != 'dependabot[bot]' &&
-       github.event.pull_request.head.repo.full_name == github.repository) ||
-      (github.event_name == 'push' &&
-       github.ref_name == github.event.repository.default_branch)
+       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7

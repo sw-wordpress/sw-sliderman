@@ -78,11 +78,9 @@ final class BlockTest extends WP_UnitTestCase {
 		$this->assertSame( $root . 'build/block', $block->directory(), 'the shipped build wins' );
 	}
 
-	public function test_the_plugin_registers_the_block_from_a_directory_that_exists_in_the_release_zip(): void {
+	public function test_the_plugin_registers_the_block_from_available_metadata(): void {
 		$type = WP_Block_Type_Registry::get_instance()->get_registered( Block::NAME );
 		$this->assertNotNull( $type );
-		$release_excludes = (string) file_get_contents( SWS_DIR . 'bin/build-zip.sh' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		$this->assertStringContainsString( "\n/assets\n", $release_excludes, 'the ZIP ships no assets/ directory' );
 		$block = ( new Block( $this->renderer(), SWS_DIR ) )->directory();
 		$this->assertNotNull( $block );
 		if ( is_readable( SWS_DIR . 'build/block/block.json' ) ) {

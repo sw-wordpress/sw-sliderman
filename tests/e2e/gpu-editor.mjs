@@ -1,5 +1,5 @@
 /**
- * GPU effect layer end to end against the local development site (TODO M10 G6; not part of CI):
+ * GPU effect layer end to end against an isolated or local test site (TODO M10 G6):
  * add the layer in the editor, live preview, preset, parameters, forces, impulse, undo, save,
  * publish, then the frontend as a visitor (pause switch, reduced motion) and a published slider with
  * a media library picture. Creates and removes `E2E GPU*` sliders, pages and attachments.
@@ -48,7 +48,7 @@ const watch = (page, label) => {
     if (
       m.type() === 'error' &&
       !source.endsWith('favicon.ico') &&
-      (source === '' || source.startsWith('http://localhost/'))
+      (source === '' || source.startsWith(base + '/'))
     )
       problems.push(`${label}: ${m.text()} @ ${source}`);
   });

@@ -302,8 +302,8 @@ Die praktische M0-Abnahme bleibt dokumentiert. M2–M6 und die Releasefreigabe s
 
 - [ ] M6.01 Rechte-, XSS-, Linkprotokoll-, CSS-Wert-, SSRF- und Archivprüfungen abschließend reviewen.
 - [ ] M6.02 Sicherstellen, dass Rohentwürfe, Staging-Dateien und interne Logs nicht öffentlich erreichbar sind.
-- [ ] M6.03 Deaktivierung ohne Datenverlust und Deinstallation mit ausdrücklich gewählter Datenlöschung umsetzen.
-- [ ] M6.04 Backup/Wiederherstellung von Datenbank und Uploaddateien dokumentieren und prüfen.
+- [x] M6.03 Deaktivierung ohne Datenverlust und Deinstallation mit ausdrücklich gewählter Datenlöschung umsetzen.
+- [x] M6.04 Backup/Wiederherstellung von Datenbank und Uploaddateien dokumentieren und prüfen.
 - [ ] M6.05 Site-Trennung bei Multisite testen; nicht unterstützte Netzwerkkonfigurationen dokumentieren.
 - [ ] M6.06 Fehlende Schreibrechte, voller Speicher, abgebrochene Jobs und Font-Dateiverlust prüfen.
 
@@ -327,7 +327,7 @@ Die praktische M0-Abnahme bleibt dokumentiert. M2–M6 und die Releasefreigabe s
 
 ### Paket und Freigabe
 
-- [ ] M6.19 Reproduzierbares Plugin-ZIP mit gebautem Editor/Runtime und ohne Entwicklungsdateien erzeugen.
+- [x] M6.19 Reproduzierbares Plugin-ZIP mit gebautem Editor/Runtime und ohne Entwicklungsdateien erzeugen.
 - [ ] M6.20 ZIP auf frischer WordPress-Installation installieren und Upgrade von vorherigem Teststand prüfen.
 - [ ] M6.21 Version, Changelog, Datenmigrationen und Wiederherstellungsweg prüfen.
 - [ ] M6.22 Offene Fehler nach Schwere bewerten; keine offenen kritischen Datenverlust-/Sicherheits-/Veröffentlichungsfehler akzeptieren.
@@ -335,13 +335,15 @@ Die praktische M0-Abnahme bleibt dokumentiert. M2–M6 und die Releasefreigabe s
 
 **Abnahmekriterium:** M1–M5 erfüllt, technische Checks bestanden, praktische Abnahme dokumentiert und reproduzierbares Installationspaket vorhanden. Erst dann Version 1.0 veröffentlichen.
 
+**Nachweise (26.11.2026):** Nativer WordPress-Test für Standard-Deinstallation, ausdrückliche Löschung auf Einzelinstallationen und Wiederherstellung von Datenbank und Uploads in einer zweiten Testinstallation. Entwurf, Live-Snapshot, Revisionen, Bild und lokale Schrift stimmen mit dem Ausgangsstand überein. Die Multisite-Regressionsprüfung bestätigt den Erhalt bei einer mitgebrachten Einzelinstallations-Option. Der ZIP-Test prüft bytegleiche Archive, Ausschluss ignorierter Dateien, Vollständigkeit und Signatur mit Wegwerfschlüssel. Der Tag-Workflow wartet auf dieselbe Testsuite wie ein PR, bevor der geschützte Release-Job startet. [Prüfbefehle](docs/development.md#ci) · [Sicherung und Wiederherstellung](README.md#deletion-and-recovery).
+
 ## M7 – Visuelle Zeitleiste, Gruppen und Aktionen
 
-**Status:** Geplanter Ausbau nach Version 1.0; kein 1.0-Blocker.
+**Status:** Visuelle Zeitleiste für bestehende Ein- und Ausblendungen umgesetzt. Keyframes, Gruppen und Aktionen bleiben offen.
 
 - [ ] M7.01 Umfang und Datenmigration für Keyframes vor Umsetzung festlegen.
-- [ ] M7.02 Tracks, Zeitraster, Zoom, Abspielkopf und deterministisches Scrubbing implementieren.
-- [ ] M7.03 Clips verschieben, Dauer ändern und Presets kopieren; Undo/Redo integrieren.
+- [x] M7.02 Tracks, Zeitraster, Zoom, Abspielkopf und deterministisches Scrubbing implementieren.
+- [x] M7.03 Clips verschieben, Dauer ändern und Presets kopieren; Undo/Redo integrieren.
 - [ ] M7.04 Keyframes für erlaubte Eigenschaften und Easing-Editor ergänzen.
 - [ ] M7.05 Gruppen mit lokalen Koordinaten, Verschachtelungslimit und konsistenten Transformationen implementieren.
 - [ ] M7.06 Gruppenanimation und globale Slider-Ebenen mit eindeutigem Lifecycle ergänzen.
@@ -349,6 +351,8 @@ Die praktische M0-Abnahme bleibt dokumentiert. M2–M6 und die Releasefreigabe s
 - [ ] M7.08 Schleifenanimationen und Konflikte zwischen Aktionen/Timeline spezifizieren und prüfen.
 - [ ] M7.09 Migration einfacher 1.0-Animationen ohne sichtbare Veränderung nachweisen.
 - [ ] M7.10 Stefan erstellt eine mehrstufige animierte Szene und nimmt Bedienbarkeit ab.
+
+Die [Zeitleiste](docs/document-model.md#animation) schreibt die bestehenden Animationsfelder in Schema v1. Vitest deckt Clip-Bearbeitung, Preset-Kopie und Historie ab. Chromium vergleicht Standbilder mit der Frontend-Laufzeit und prüft Drag, Größenänderung, Undo und schmale Ansichten.
 
 **Abnahmekriterium:** Vorschau, Scrubbing und Frontend stimmen für gleiche Zeitpunkte überein; bestehende Slider behalten ihr Verhalten.
 
@@ -389,7 +393,7 @@ Die praktische M0-Abnahme bleibt dokumentiert. M2–M6 und die Releasefreigabe s
 - [ ] M9.07 Kompatibilitätsversionen und Deaktivierungsverhalten für Erweiterungen definieren.
 - [ ] M9.08 Je Effekt Browser-, Leistungs-, Zugänglichkeits- und Import/Export-Nachweise erbringen.
 
-**Textaufbau (M9.04):** Fünf Eingänge mit gemeinsamem Player und begrenzter Zeichenzahl ergänzt. Einflug vom Bildschirmrand mit Richtung und optionalem Abprallen. Zeichenpositionen und Abbruch bei Breitenänderung für Einflug, Welle und Aufspringen in Chromium geprüft (`tests/e2e/text-entrances.mjs`). [Bedienung](pages/playback-and-effects.md#text-entrances). Schrift- und Browsermatrix sowie praktische Abnahme offen.
+**Textaufbau (M9.04):** Fünf Eingänge mit gemeinsamem Player und begrenzter Zeichenzahl ergänzt. Einflug vom Bildschirmrand mit Richtung und optionalem Abprallen. Zeichenpositionen, Breitenänderung und simulierten Schriftwechsel in Chromium geprüft (`tests/e2e/text-entrances.mjs`). [Bedienung](pages/playback-and-effects.md#text-entrances). Schrift- und Browsermatrix sowie praktische Abnahme offen.
 
 **Erstes Paket (05.11.2026):** Slide-Schalter für Tiefe/Lichtreflex und zwei Maskenpresets umgesetzt; gemeinsamer Player in Vorschau/Frontend, separates optionales Frontend-Bundle, Reduced-Motion-Abbruch. Vertrag und praktische Prüfschritte: [Effekte](docs/effects.md). Automatisierte Nachweise: gemeinsame PHP-/TS-Fixtures, Editor-Historie/Speichern, WordPress-Veröffentlichung, Chromium bei 1180/820/375 px. M9.02–M9.08 bleiben wegen weiterem Umfang, Browsermatrix, Import/Export und praktischer Abnahme offen.
 

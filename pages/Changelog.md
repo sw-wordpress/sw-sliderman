@@ -4,12 +4,12 @@
 
 ### Feature
 
-- Add five text entrances with per-character timing in the editor preview and published slider.
+- Add five text entrances with per-character timing in the editor preview, timeline and published slider.
 - Let letters fly in from any of the four screen edges with an optional bounce.
 
 ### Bugs
 
-- Keep letter spacing and line breaks stable when fly-in, wave and pop animations finish. Restore responsive text immediately if the slider width changes during playback.
+- Keep letter spacing and line breaks stable when fly-in, wave and pop animations finish. Restore responsive text immediately if the slider width or font metrics change during playback.
 
 ### Other topics
 

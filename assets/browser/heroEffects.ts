@@ -9,6 +9,7 @@ export type HeroPlayer = (
   slide: HTMLElement,
   effects: SlideEffects,
   durationMs: number,
+  mode?: 'scrub',
 ) => HeroPlayback;
 
 declare global {
@@ -18,7 +19,7 @@ declare global {
 }
 
 /** Finite, decorative effects. Layout and layer animation wrappers remain untouched. */
-export const playHeroEffects: HeroPlayer = (slide, effects, durationMs) => {
+export const playHeroEffects: HeroPlayer = (slide, effects, durationMs, mode) => {
   const animations: Animation[] = [];
   let sweep: HTMLElement | null = null;
   if (effects.cinematic) {
@@ -70,7 +71,7 @@ export const playHeroEffects: HeroPlayer = (slide, effects, durationMs) => {
     );
     animations.push(animation);
     const remove = (): void => sweep?.remove();
-    void animation.finished.then(remove, remove);
+    if (mode !== 'scrub') void animation.finished.then(remove, remove);
   }
   return {
     animations,

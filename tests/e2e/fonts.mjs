@@ -1,19 +1,13 @@
 /** Built editor + native WOFF2 decoding, intercepted REST; no WordPress writes or provider calls. */
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const cache = join(homedir(), '.cache/ms-playwright');
-const chrome = readdirSync(cache)
-  .filter((name) => /^chromium-\d+$/.test(name))
-  .sort()
-  .pop();
 const browser = await chromium.launch({
-  executablePath: join(cache, chrome, 'chrome-linux/chrome'),
+  executablePath: chromium.executablePath(),
   args: ['--no-sandbox'],
 });
 const page = await browser.newPage({ viewport: { width: 1400, height: 1000 } });

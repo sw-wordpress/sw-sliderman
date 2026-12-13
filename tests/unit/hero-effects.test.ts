@@ -76,6 +76,15 @@ describe('optional hero effects', () => {
     expect(element.querySelector('.sws-light-sweep')).toBeNull();
     playback.dispose();
   });
+  it('keeps the sweep available for backwards scrubbing until the preview is disposed', async () => {
+    const element = slide();
+    const playback = playHeroEffects(element, { lightSweep: true }, 6000, 'scrub');
+    created[0]?.resolve();
+    await Promise.resolve();
+    expect(element.querySelector('.sws-light-sweep')).not.toBeNull();
+    playback.dispose();
+    expect(element.querySelector('.sws-light-sweep')).toBeNull();
+  });
 });
 
 describe('masked reveals', () => {

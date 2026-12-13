@@ -87,6 +87,29 @@ describe('text entrances', () => {
     },
   );
 
+  it('keeps the letters available for reverse seeking until the timeline closes', async () => {
+    const { el } = setup('AV');
+    const before = el.innerHTML;
+    const scrub = new AbortController();
+    const animations = playEntrance(
+      el,
+      {
+        preset: 'chars-wave',
+        durationMs: 1000,
+        delayMs: 0,
+        easing: 'linear',
+        distance: 0,
+      },
+      1,
+      scrub.signal,
+    );
+    animations.forEach((animation) => animation.finish());
+    await Promise.all(animations.map((animation) => animation.finished));
+    expect(el.querySelectorAll('[aria-hidden]')).toHaveLength(2);
+    scrub.abort();
+    expect(el.innerHTML).toBe(before);
+  });
+
   it('pauses longer after punctuation only for natural typing', () => {
     const { el, animate } = setup('A.BC');
     for (const preset of ['typewriter', 'typewriter-natural'] as const) {
