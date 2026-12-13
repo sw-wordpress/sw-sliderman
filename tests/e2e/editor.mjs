@@ -118,11 +118,15 @@ try {
   const invalidLink = page.locator('.sws-notice--warn');
   await link.fill('javascript:alert(1)');
   await link.press('Tab');
-  await invalidLink.waitFor();
+  await invalidLink.getByText(/Link nicht erlaubt/).waitFor();
   check('javascript: link is flagged', true);
+  // QInput restores its model value in a zero-delay task after blur. Drain it
+  // before editing the same input again so it cannot overwrite the correction.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
   await link.fill('https://example.com/angebot');
   await link.press('Tab');
   await invalidLink.waitFor({ state: 'hidden' });
+  check('corrected link is retained', (await link.inputValue()) === 'https://example.com/angebot');
 
   // ---------- save ----------
   await page.getByRole('button', { name: 'Speichern', exact: true }).click();

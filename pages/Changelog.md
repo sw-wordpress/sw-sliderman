@@ -14,6 +14,7 @@
 
 ### Other topics
 
+- Synchronize the editor browser test with link validation when correcting a rejected URL.
 - Update development dependencies to resolve npm audit findings in cross-spawn, glob, and minimatch.
 - Add an English user guide covering installation, editing, responsive layouts, playback/effects, local fonts, slider packages and troubleshooting, with local search and a documentation build/deployment workflow.
 
