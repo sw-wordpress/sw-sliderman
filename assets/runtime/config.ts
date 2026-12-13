@@ -1,4 +1,4 @@
-import { ANIMATION_PRESETS, EASINGS } from '@shared/types';
+import { ANIMATION_PRESETS, ENTER_PRESETS, EASINGS } from '@shared/types';
 import type {
   AnimationPhase,
   Breakpoints,
@@ -45,10 +45,10 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback
     : fallback;
 }
 
-function phase(value: unknown): AnimationPhase {
+function phase(value: unknown, enter = false): AnimationPhase {
   const raw = isObject(value) ? value : {};
   return {
-    preset: oneOf(raw.preset, ANIMATION_PRESETS, 'none'),
+    preset: oneOf(raw.preset, enter ? ENTER_PRESETS : ANIMATION_PRESETS, 'none'),
     startMs: num(raw.startMs, 0),
     durationMs: num(raw.durationMs, 0),
     easing: oneOf(raw.easing, EASINGS, 'ease'),
@@ -61,7 +61,7 @@ function animation(value: unknown): LayerAnimation {
   const exitRaw = isObject(raw.exit) ? raw.exit : {};
   const exit: ExitAnimation =
     exitRaw.mode === 'timed' ? { mode: 'timed', ...phase(exitRaw) } : { mode: 'slide-end' };
-  return { enter: phase(raw.enter), exit };
+  return { enter: phase(raw.enter, true), exit };
 }
 
 function breakpoints(value: unknown): Breakpoints | null {

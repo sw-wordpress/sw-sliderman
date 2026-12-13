@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enterKeyframes, exitKeyframes, phaseTiming } from '@shared/animation';
 import { scheduleSlide } from '@shared/schedule';
-import { ANIMATION_PRESETS, EASINGS } from '@shared/types';
+import { ANIMATION_PRESETS, TEXT_ENTRANCES, EASINGS } from '@shared/types';
 import { parseConfig } from '../../assets/runtime/config';
 import { SliderInstance } from '../../assets/runtime/SliderInstance';
 
@@ -27,6 +27,7 @@ describe('animation presets (M4.01, M4.03)', () => {
         ),
       ].map((m) => m[1] ?? '');
     expect(list('ANIMATION_PRESETS')).toEqual([...ANIMATION_PRESETS]);
+    expect(list('TEXT_ENTRANCES')).toEqual([...TEXT_ENTRANCES]);
     expect(list('EASINGS')).toEqual([...EASINGS]);
   });
 

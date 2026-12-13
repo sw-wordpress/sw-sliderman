@@ -29,6 +29,7 @@ final class DocumentValidator {
 	public const COLOR_PATTERN = '/^#[0-9a-fA-F]{6}$/D';
 	public const LINK_PATTERN  = '~^(?:https?://[^\x00-\x20\x7F<>"]+|mailto:[^\x00-\x20\x7F<>"]+|tel:[0-9+().\- ]+|/(?!/)[^\x00-\x20\x7F<>"]*|#[^\x00-\x20\x7F<>"]*)$~iD';
 
+	private const TEXT_ENTRANCES      = array( 'typewriter', 'typewriter-natural', 'chars-fly', 'chars-wave', 'chars-pop' );
 	private const ANIMATION_PRESETS   = array( 'none', 'fade', 'slide-up', 'slide-down', 'slide-left', 'slide-right', 'zoom-in', 'zoom-out', 'rotate', 'reveal-left', 'reveal-circle' );
 	private const EASINGS             = array( 'linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out' );
 	private const TEXT_TAGS           = array( 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div' );
@@ -457,8 +458,8 @@ final class DocumentValidator {
 		}
 	}
 
-	private function validate_phase( stdClass $obj, string $path ): void {
-		$this->enumeration( $obj, 'preset', $path, self::ANIMATION_PRESETS );
+	private function validate_phase( stdClass $obj, string $path, bool $text_enter = false ): void {
+		$this->enumeration( $obj, 'preset', $path, $text_enter ? array_merge( self::ANIMATION_PRESETS, self::TEXT_ENTRANCES ) : self::ANIMATION_PRESETS );
 		$this->num( $obj, 'startMs', $path, 0, Limits::ANIMATION_START_MAX_MS, true );
 		$this->num( $obj, 'durationMs', $path, 0, Limits::ANIMATION_DURATION_MAX_MS, true );
 		$this->enumeration( $obj, 'easing', $path, self::EASINGS );
@@ -469,7 +470,7 @@ final class DocumentValidator {
 		return self::is_number( $value, true ) && $value >= 0;
 	}
 
-	private function validate_animation( mixed $value, string $path ): void {
+	private function validate_animation( mixed $value, string $path, bool $text ): void {
 		$animation = $this->object( $value, $path, array( 'enter', 'exit' ) );
 		if ( null === $animation ) {
 			return;
@@ -478,7 +479,7 @@ final class DocumentValidator {
 		if ( property_exists( $animation, 'enter' ) ) {
 			$enter = $this->object( $animation->enter, $path . '/enter', self::PHASE_KEYS );
 			if ( null !== $enter ) {
-				$this->validate_phase( $enter, $path . '/enter' );
+				$this->validate_phase( $enter, $path . '/enter', $text );
 				if ( property_exists( $enter, 'startMs' ) && property_exists( $enter, 'durationMs' )
 					&& self::is_animation_number( $enter->startMs ) && self::is_animation_number( $enter->durationMs ) ) {
 					$enter_end = $enter->startMs + $enter->durationMs;
@@ -789,7 +790,7 @@ final class DocumentValidator {
 			$this->validate_overrides( $layer->overrides, $path . '/overrides' );
 		}
 		if ( property_exists( $layer, 'animation' ) ) {
-			$this->validate_animation( $layer->animation, $path . '/animation' );
+			$this->validate_animation( $layer->animation, $path . '/animation', isset( $layer->type ) && 'text' === $layer->type );
 		}
 	}
 

@@ -142,7 +142,7 @@
           },
           "animation": {
             "enter": {
-              "preset": "fade",
+              "preset": "typewriter-natural",
               "startMs": 0,
               "durationMs": 500,
               "easing": "ease-out",

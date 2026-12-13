@@ -389,6 +389,8 @@ Die praktische M0-Abnahme bleibt dokumentiert. M2–M6 und die Releasefreigabe s
 - [ ] M9.07 Kompatibilitätsversionen und Deaktivierungsverhalten für Erweiterungen definieren.
 - [ ] M9.08 Je Effekt Browser-, Leistungs-, Zugänglichkeits- und Import/Export-Nachweise erbringen.
 
+**Textaufbau (M9.04):** Fünf Eingänge mit gemeinsamem Player und begrenzter Zeichenzahl ergänzt. [Bedienung](pages/playback-and-effects.md#text-entrances). Schrift- und Browsermatrix sowie praktische Abnahme offen.
+
 **Erstes Paket (05.11.2026):** Slide-Schalter für Tiefe/Lichtreflex und zwei Maskenpresets umgesetzt; gemeinsamer Player in Vorschau/Frontend, separates optionales Frontend-Bundle, Reduced-Motion-Abbruch. Vertrag und praktische Prüfschritte: [Effekte](docs/effects.md). Automatisierte Nachweise: gemeinsame PHP-/TS-Fixtures, Editor-Historie/Speichern, WordPress-Veröffentlichung, Chromium bei 1180/820/375 px. M9.02–M9.08 bleiben wegen weiterem Umfang, Browsermatrix, Import/Export und praktischer Abnahme offen.
 
 CI-Korrektur: Der WordPress-Effekttest erzeugt sein Bundle als temporäre Fixture und funktioniert auch ohne Frontend-Build (57 Tests; PHP-Coverage 84,54 %).

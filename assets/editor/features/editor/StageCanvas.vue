@@ -2,7 +2,8 @@
 import type { HeroPlayback } from '../../../browser/heroEffects';
 import { prepareImages } from '../../../browser/images';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { enterKeyframes, exitKeyframes, phaseTiming } from '@shared/animation';
+import { playEntrance } from '../../../browser/textEntrance';
+import { exitKeyframes, phaseTiming } from '@shared/animation';
 import { focalPosition, layerDeclarations, slideBackgroundCss, styleObject } from '@shared/css';
 import { overflowsStage, resolveLayer, resolveLayerLayout, type StageBox } from '@shared/layout';
 import { scheduleSlide } from '@shared/schedule';
@@ -369,10 +370,7 @@ watch(
         `[data-sws-layer="${CSS.escape(layer.layerId)}"] .sws-layer__anim`,
       );
       if (!el) continue;
-      if (layer.enter)
-        running.push(
-          el.animate(enterKeyframes(layer.enter, scale.value), phaseTiming(layer.enter, 'enter')),
-        );
+      if (layer.enter) running.push(...playEntrance(el, layer.enter, scale.value));
       if (layer.exit)
         running.push(
           el.animate(exitKeyframes(layer.exit, scale.value), phaseTiming(layer.exit, 'exit')),

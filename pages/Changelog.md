@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Feature
+
+- Add five text entrances with per-character timing in the editor preview and published slider.
+
 ### Other topics
 
 - Update development dependencies to resolve npm audit findings in cross-spawn, glob, and minimatch.

@@ -1,4 +1,4 @@
-import type { AnimationPreset } from './types';
+import { isTextEntrance, type AnimationPreset } from './types';
 import type { ScheduledPhase } from './schedule';
 
 /**
@@ -19,6 +19,8 @@ export type AnimationKeyframe = {
 };
 
 function hiddenState(preset: AnimationPreset, distancePx: number): AnimationKeyframe {
+  // Fall back to a layer fade if character playback is unavailable.
+  if (isTextEntrance(preset)) return { opacity: 0, transform: 'none' };
   const d = Math.round(distancePx * 100) / 100;
   switch (preset) {
     case 'none':

@@ -1,7 +1,8 @@
 import type { GpuMount } from '../browser/gpuHost';
 import type { HeroPlayback } from '../browser/heroEffects';
 import { prepareImages } from '../browser/images';
-import { enterKeyframes, exitKeyframes, phaseTiming } from '@shared/animation';
+import { playEntrance } from '../browser/textEntrance';
+import { exitKeyframes, phaseTiming } from '@shared/animation';
 import { resolveStage } from '@shared/layout';
 import { scheduleSlide } from '@shared/schedule';
 import type { RuntimeConfig } from './config';
@@ -446,10 +447,8 @@ export class SliderInstance {
       );
       if (!el) continue;
       if (layer.enter)
-        this.track(
-          el.animate(enterKeyframes(layer.enter, stage.scale), phaseTiming(layer.enter, 'enter')),
-          paused,
-        );
+        for (const animation of playEntrance(el, layer.enter, stage.scale))
+          this.track(animation, paused);
       if (layer.exit)
         this.track(
           el.animate(exitKeyframes(layer.exit, stage.scale), phaseTiming(layer.exit, 'exit')),

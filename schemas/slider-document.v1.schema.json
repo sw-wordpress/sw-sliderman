@@ -754,7 +754,12 @@
                                 "zoom-out",
                                 "rotate",
                                 "reveal-left",
-                                "reveal-circle"
+                                "reveal-circle",
+                                "typewriter",
+                                "typewriter-natural",
+                                "chars-fly",
+                                "chars-wave",
+                                "chars-pop"
                               ]
                             },
                             "startMs": {

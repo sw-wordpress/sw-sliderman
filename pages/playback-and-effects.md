@@ -18,6 +18,14 @@ Without JavaScript the first slide remains static and navigation controls are hi
 
 A slide's duration is constrained to **1–60 seconds**, transitions to at most **3 seconds**, and individual animation durations to at most **10 seconds**. This editor provides entrance/exit settings, not a full keyframe timeline.
 
+### Text entrances
+
+Select a text layer and open **Animation → Entrance**. Try **Typewriter** for a steady rhythm or **Typewriter (natural)** for uneven keystrokes with pauses after punctuation. Set **Duration** to 1,500 ms for a short headline and increase it for slower typing. Both modes use discrete steps.
+
+**Letters fly in** rotates each letter in from the left. **Letter wave** lifts letters in sequence and **Letter pop** briefly enlarges them. Easing applies to each moving character. Check line breaks on smaller screens, especially with tight spacing or mixed formatting.
+
+The player fades the whole layer if grapheme segmentation is unavailable or the text exceeds 160 non-whitespace characters or 1,280 UTF-16 code units. Reduced motion skips the entrance entirely.
+
 ## Optional slide effects
 
 Under **Slide → Effects**, enable **Cinematic depth** and/or **Light sweep**; both are off by default. Cinematic depth moves/scales the background and stage once per activation; inspect cropping at the beginning. Light sweep adds a single decorative light band. Select **Masked reveal from left** or **Circular reveal** in a layer's animation controls for masked entrance/exit.

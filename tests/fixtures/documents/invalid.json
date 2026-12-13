@@ -2467,6 +2467,40 @@
         }
       ],
       "issues": []
+    },
+    {
+      "name": "character animation rejected on non-text entrance",
+      "base": "basic",
+      "ops": [
+        {
+          "op": "set",
+          "path": "/slides/0/layers/1/animation/enter/preset",
+          "value": "chars-fly"
+        }
+      ],
+      "issues": [
+        {
+          "path": "/slides/0/layers/1/animation/enter/preset",
+          "code": "enum"
+        }
+      ]
+    },
+    {
+      "name": "character animation rejected on timed exit",
+      "base": "basic",
+      "ops": [
+        {
+          "op": "set",
+          "path": "/slides/0/layers/1/animation/exit/preset",
+          "value": "chars-fly"
+        }
+      ],
+      "issues": [
+        {
+          "path": "/slides/0/layers/1/animation/exit/preset",
+          "code": "enum"
+        }
+      ]
     }
   ]
 }

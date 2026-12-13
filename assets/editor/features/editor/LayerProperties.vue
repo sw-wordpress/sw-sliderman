@@ -5,6 +5,7 @@ import { LIMITS } from '@shared/limits';
 import { overflowsStage, resolveLayer } from '@shared/layout';
 import {
   ANIMATION_PRESETS,
+  ENTER_PRESETS,
   EASINGS,
   TEXT_TAGS,
   type AnimationPhase,
@@ -227,7 +228,7 @@ function setImageFocal(point: { x: number; y: number }): void {
 const urlValid = computed(() => button.value === null || LINK_PATTERN.test(button.value.url));
 
 // ---------- animation ----------
-const presetLabels: Record<string, () => string> = {
+const presetLabels: Record<AnimationPhase['preset'], () => string> = {
   none: () => __('None'),
   fade: () => __('Fade'),
   'slide-up': () => __('From below'),
@@ -238,8 +239,18 @@ const presetLabels: Record<string, () => string> = {
   'zoom-out': () => __('Zoom out'),
   rotate: () => __('Rotate'),
   'reveal-left': () => __('Masked reveal from left'),
+  typewriter: () => __('Typewriter'),
+  'typewriter-natural': () => __('Typewriter (natural)'),
+  'chars-fly': () => __('Letters fly in'),
+  'chars-wave': () => __('Letter wave'),
+  'chars-pop': () => __('Letter pop'),
   'reveal-circle': () => __('Circular reveal'),
 };
+const entranceOptions = computed(() =>
+  props.layer.type === 'text'
+    ? ENTER_PRESETS.map((value) => ({ value, label: presetLabels[value]() }))
+    : presetOptions.value,
+);
 const presetOptions = computed(() =>
   ANIMATION_PRESETS.map((value) => ({ value, label: presetLabels[value]?.() ?? value })),
 );
@@ -919,7 +930,7 @@ const animationSummary = computed(() => {
       <template #summary>{{ animationSummary }}</template>
       <q-select
         :model-value="layer.animation.enter.preset"
-        :options="presetOptions"
+        :options="entranceOptions"
         emit-value
         map-options
         dense
@@ -947,6 +958,7 @@ const animationSummary = computed(() => {
           @commit="(v) => setEnter('durationMs', v)"
         />
         <q-select
+          v-if="!layer.animation.enter.preset.startsWith('typewriter')"
           :model-value="layer.animation.enter.easing"
           :options="easingOptions"
           emit-value
