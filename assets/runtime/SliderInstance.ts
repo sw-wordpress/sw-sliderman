@@ -402,7 +402,9 @@ export class SliderInstance {
       }
     }
     this.setPhase('ready');
-    this.prepared.splice(0).forEach((animation) => animation.play());
+    this.prepared.splice(0).forEach((animation) => {
+      if (this.running.has(animation)) animation.play();
+    });
     this.schedule();
   }
 

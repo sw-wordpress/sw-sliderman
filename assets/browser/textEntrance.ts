@@ -177,8 +177,22 @@ export function playEntrance(el: HTMLElement, phase: ScheduledPhase, scale: numb
       },
     ),
   );
+  // Responsive CSS can change both the font size and line breaks during the start delay.
+  // Restore normal flow before the next paint instead of showing stale pixel positions.
+  const container = text?.closest('.sws-slider');
+  let observer: ResizeObserver | undefined;
+  if (!typing && container && typeof ResizeObserver !== 'undefined') {
+    const width = getComputedStyle(container).width;
+    observer = new ResizeObserver(() => {
+      if (active.get(el) !== cleanup || getComputedStyle(container).width === width) return;
+      cleanup();
+      animations.forEach((animation) => animation.cancel());
+    });
+    observer.observe(container);
+  }
   function cleanup(): void {
     if (active.get(el) !== cleanup) return;
+    observer?.disconnect();
     active.delete(el);
     restore();
   }

@@ -19,6 +19,7 @@ import {
 import { richToHtml, richPlainText } from '@shared/richtext';
 import { focalPosition, imageFocalCss, slideBackgroundCss } from '@shared/css';
 import { effectiveSlideDurationMs, scheduleSlide } from '@shared/schedule';
+import { FLY_DIRECTIONS } from '@shared/types';
 import type { BreakpointName, Layer, RichParagraph, SliderDocument } from '@shared/types';
 import { ROOT, effectCatalog, fixture, fixtureFiles, patch, type PatchOp } from './fixtures';
 
@@ -42,6 +43,25 @@ function layersById(document: SliderDocument): Map<string, Layer> {
 describe('document validator contract', () => {
   it.each(fixtureFiles('documents/valid'))('valid fixture %s has no issues', (file) => {
     expect(collectIssues(fixture(`documents/valid/${file}`), effectCatalog())).toEqual([]);
+  });
+
+  it('documents the optional fly-in settings only for flying letters', () => {
+    const schema = JSON.parse(
+      readFileSync(resolve(ROOT, 'schemas/slider-document.v1.schema.json'), 'utf8'),
+    );
+    const layers = schema.properties.slides.items.properties.layers.items.oneOf;
+    for (const { properties } of layers) {
+      const enter = properties.animation.properties.enter;
+      if (properties.type.const === 'text') {
+        expect(enter.properties.flyFrom.enum).toEqual(FLY_DIRECTIONS);
+        expect(enter.properties.bounce.type).toBe('boolean');
+        expect(enter.if.properties.preset.const).toBe('chars-fly');
+        expect(enter.else.properties).toEqual({ flyFrom: false, bounce: false });
+      } else {
+        expect(enter.properties).not.toHaveProperty('flyFrom');
+        expect(enter.properties).not.toHaveProperty('bounce');
+      }
+    }
   });
 
   it('default template is valid', () => {

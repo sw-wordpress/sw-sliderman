@@ -136,6 +136,36 @@ try {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.waitForSelector('.sws-text a span', { state: 'detached', timeout: 3000 });
   assert.equal(await page.locator('.sws-is-active .sws-text').innerHTML(), content);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  for (const [index, id] of [
+    'typewriter-natural',
+    'chars-fly',
+    'chars-wave',
+    'chars-pop',
+  ].entries()) {
+    await page.locator('.sws-next').click();
+    const text = page.locator(`.sws-is-active [data-sws-layer="${id}"] .sws-text`);
+    await text.locator('a span').first().waitFor({ state: 'attached' });
+    if (!index) continue;
+    await page.waitForFunction(() =>
+      document
+        .querySelector('.sws-is-active .sws-text')
+        ?.getAnimations({ subtree: true })
+        .some((animation) => animation.playState === 'running'),
+    );
+    await page.locator('.sws-slider').evaluate(
+      (el, width) => {
+        el.style.width = `${width}px`;
+      },
+      850 - index * 100,
+    );
+    await text.locator('a span').first().waitFor({ state: 'detached', timeout: 1000 });
+    assert.equal(await text.innerHTML(), content);
+    assert.equal(
+      await text.evaluate((el) => getComputedStyle(el.parentElement).overflow),
+      'hidden',
+    );
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

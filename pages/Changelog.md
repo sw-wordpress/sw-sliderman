@@ -9,7 +9,7 @@
 
 ### Bugs
 
-- Keep letter spacing and line breaks stable when fly-in, wave and pop animations finish.
+- Keep letter spacing and line breaks stable when fly-in, wave and pop animations finish. Restore responsive text immediately if the slider width changes during playback.
 
 ### Other topics
 
