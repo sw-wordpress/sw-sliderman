@@ -11,6 +11,7 @@ namespace SW\Slider\Rest;
 
 use SW\Slider\Application\SliderService;
 use SW\Slider\Application\StoredSlider;
+use SW\Slider\Application\SliderSummary;
 use SW\Slider\Application\SliderRevision;
 use SW\Slider\Domain\CanonicalJson;
 use SW\Slider\Infrastructure\Capabilities;
@@ -178,8 +179,10 @@ final class SliderController {
 	}
 
 	public function list_sliders( WP_REST_Request $request ): WP_REST_Response {
-		$result   = $this->sliders_list( (int) $request['page'], (int) $request['perPage'], (string) $request['search'], (bool) $request['trashed'] );
-		$visible  = array_values( array_filter( $result['items'], static fn ( StoredSlider $slider ): bool => current_user_can( 'edit_post', $slider->id ) ) );
+		$result = $this->sliders_list( (int) $request['page'], (int) $request['perPage'], (string) $request['search'], (bool) $request['trashed'] );
+		// WordPress resolves edit_post through get_post(). Prime the page in one batch.
+		_prime_post_caches( array_column( $result['items'], 'id' ), false, false );
+		$visible  = array_values( array_filter( $result['items'], static fn ( SliderSummary $slider ): bool => current_user_can( 'edit_post', $slider->id ) ) );
 		$response = new WP_REST_Response( array_map( array( $this, 'summary' ), $visible ) );
 		$response->header( 'Cache-Control', 'private, no-store' );
 		$response->header( 'X-WP-Total', (string) $result['total'] );
@@ -187,7 +190,7 @@ final class SliderController {
 	}
 
 	/**
-	 * @return array{items: list<StoredSlider>, total: int}
+	 * @return array{items: list<SliderSummary>, total: int}
 	 */
 	private function sliders_list( int $page, int $per_page, string $search, bool $trashed ): array {
 		return $this->sliders->list_sliders( $page, $per_page, sanitize_text_field( $search ), $trashed );
@@ -372,14 +375,14 @@ final class SliderController {
 	/**
 	 * @return array<string, mixed>
 	 */
-	public function summary( StoredSlider $slider ): array {
+	public function summary( SliderSummary $slider ): array {
 		return array(
 			'id'           => $slider->id,
 			'title'        => $slider->title,
 			'status'       => $slider->status(),
 			'version'      => $slider->version,
 			'modifiedGmt'  => $slider->modified_gmt,
-			'publishedGmt' => $slider->published?->published_gmt,
+			'publishedGmt' => $slider->published_gmt,
 			'shortcode'    => '[' . Shortcode::TAG . ' id="' . $slider->id . '"]',
 		);
 	}
@@ -388,7 +391,7 @@ final class SliderController {
 	 * @return array<string, mixed>
 	 */
 	private function detail( StoredSlider $slider ): array {
-		$detail               = $this->summary( $slider );
+		$detail               = $this->summary( $slider->summary() );
 		$detail['previewUrl'] = add_query_arg(
 			array(
 				'action'   => 'sws_preview',

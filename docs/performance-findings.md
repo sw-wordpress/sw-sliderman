@@ -46,7 +46,7 @@ For each change, first add a regression case and run it against the current impl
 | Phase | Scope | Initial estimate | Status |
 | --- | --- | --- | --- |
 | 1 | Editor interactions, validation and recovery | 2–3 days | Implemented, practical acceptance open |
-| 2 | PHP and database work | 1–2 days | Proposed |
+| 2 | PHP and database work | 1–2 days | Implemented, practical acceptance open |
 | 3 | Responsive images and load priority | 1–2 days | Proposed |
 | 4 | Editor memory and startup | 2–4 days | Proposed |
 
@@ -63,9 +63,19 @@ Previously every moved layer triggered a full clone, validation, serialization, 
 
 ### 2. PHP and database work · P1 · high impact
 
-- [Asset preparation](../src/Rendering/Assets.php) and [rendering](../src/Rendering/SliderRenderer.php) each fetch and decode embedded sliders. Share a request-local published snapshot, validated document, enabled slides, font references and effect requirements. Key by site and slider, isolate private previews, preserve unique instance IDs and handle publication changes. Fetch only public data. Target one read and validation per distinct published slider.
-- Decode object-shaped effect parameters only when an enabled effect needs them. Avoid double validation in private previews while preserving damaged-document handling.
-- [Slider lists](../src/Infrastructure/WpSliderRepository.php) issue an extra full read per row, adding 10, 50 or 500 queries for those page sizes. The7 can request 500 options. Batch lightweight summaries with ID, title, status, version and modification/publication dates. Preserve permissions, search, trash filtering, pagination and totals. Check constant query count with WordPress tests at several page sizes.
+[WordPress integration tests](../tests/wp/tests/BlockTest.php) compare the baseline `405e2de` with phase 2 on private MariaDB. Counts cover the indicated calls with cold caches. They do not measure elapsed time or all queries on a WordPress page.
+
+| Operation | Before | After |
+| --- | ---: | ---: |
+| Published snapshot reads for head preparation and two instances of one slider | 3 | 1 |
+| Repository queries for two matching sliders | 6 | 3 |
+| Repository queries for ten matching sliders | 14 | 3 |
+
+[PublishedSliders](../src/Rendering/PublishedSliders.php) shares validated, enabled slides by site and slider within a request. Post and metadata changes invalidate entries. A missing style registration triggers an artifact recheck. Private previews validate once outside the public cache. Instance IDs and permission-dependent diagnostics are generated per render. Asset preparation reuses registered handles. Object-shaped effect parameters are decoded only for supported effects.
+
+[Slider lists](../src/Infrastructure/WpSliderRepository.php) use WordPress for ordered IDs and totals, then one batch for summaries. MySQL 5.7.8+ and MariaDB 10.2.7+ return compact publication fields after checking the document hash. Older servers return snapshots for PHP verification in the same batch. The compatibility path was exercised with a simulated older server version. REST may additionally prime full posts in one batch for WordPress object permissions. The7 needs only the summaries.
+
+**Acceptance** — Insert one published slider twice. Confirm independent controls and stable styles. Save a draft, check preview and live output, publish and reload. Verify list status, search, trash, restore and the The7 selector where installed.
 
 ### 3. Image delivery · P1 · high impact
 

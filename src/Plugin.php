@@ -39,6 +39,7 @@ use SW\Slider\Infrastructure\UploadsArtifactStore;
 use SW\Slider\Infrastructure\WpResourceChecker;
 use SW\Slider\Infrastructure\WpSliderRepository;
 use SW\Slider\Infrastructure\WpSystemPorts;
+use SW\Slider\Rendering\PublishedSliders;
 use SW\Slider\Rendering\Assets;
 use SW\Slider\Rendering\Block;
 use SW\Slider\Rendering\CssArtifactBuilder;
@@ -100,15 +101,18 @@ final class Plugin {
 			new \SW\Slider\Domain\DocumentMigrator(),
 			$guard
 		);
-		$assets          = new Assets( $sliders, $font_repo, SWS_URL, SWS_DIR, SWS_VERSION, $effects );
+		$public          = new PublishedSliders( $sliders, $validator );
+		$assets          = new Assets( $font_repo, SWS_URL, SWS_DIR, SWS_VERSION, $effects );
 
 		( new Translations( SWS_DIR . 'languages' ) )->register();
 		( new Lifecycle() )->register();
 		( new ArtifactCleanup( $wpdb, new WpArtifactGuard( $wpdb, 0 ) ) )->register();
 		( new PostTypes() )->register();
 		( new SliderWriteScope() )->register();
+		$public->register();
 		$assets->register();
-		$renderer = new SliderRenderer( $sliders, $assets, $effects, $validator );
+		$renderer = new SliderRenderer( $public, $assets, $effects );
+		$renderer->register();
 		( new Shortcode( $renderer ) )->register();
 		( new Block( $renderer, SWS_DIR ) )->register();
 		( new The7( $sliders, $renderer ) )->register();

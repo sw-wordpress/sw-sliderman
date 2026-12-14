@@ -276,9 +276,9 @@ final class FontManagementTest extends WP_UnitTestCase {
 		$document['slides'][0]['layers'][0]['style']['fontRef'] = 'used';
 		$json      = (string) wp_json_encode( $document );
 		$published = new \SW\Slider\Application\PublishedSnapshot( 1, hash( 'sha256', $json ), 1, gmdate( 'Y-m-d H:i:s' ), $json, null, array( $installation['id'] ) );
-		$assets    = new \SW\Slider\Rendering\Assets( new \SW\Slider\Infrastructure\WpSliderRepository( $GLOBALS['wpdb'] ), $this->repo, SWS_URL, SWS_DIR, 'test' );
-		$assets->use_slider( $published, $document, 'fonts-test' );
-		$assets->use_slider( $published, $document, 'fonts-test' );
+		$assets    = new \SW\Slider\Rendering\Assets( $this->repo, SWS_URL, SWS_DIR, 'test' );
+		$assets->use_slider( $published, $document );
+		$assets->use_slider( $published, $document );
 		$handle = 'sws-font-' . $installation['id'] . '-400-normal';
 		$css    = implode( '', wp_styles()->get_data( $handle, 'after' ) );
 		$this->assertStringContainsString( 'font-weight:400;', $css );

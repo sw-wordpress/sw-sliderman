@@ -165,8 +165,9 @@ final class EffectLayerTest extends WP_UnitTestCase {
 	private function renderer( EffectRegistry $registry, ?Assets $assets = null ): SliderRenderer {
 		global $wpdb;
 		$repository = new \SW\Slider\Infrastructure\WpSliderRepository( $wpdb );
-		$assets   ??= new Assets( $repository, new \SW\Slider\Fonts\WpFontRepository(), SWS_URL, SWS_DIR, SWS_VERSION, $registry );
-		return new SliderRenderer( $repository, $assets, $registry, new DocumentValidator( $registry ) );
+		$assets   ??= new Assets( new \SW\Slider\Fonts\WpFontRepository(), SWS_URL, SWS_DIR, SWS_VERSION, $registry );
+		$public     = new \SW\Slider\Rendering\PublishedSliders( $repository, new DocumentValidator( $registry ) );
+		return new SliderRenderer( $public, $assets, $registry );
 	}
 
 	/**
@@ -389,13 +390,12 @@ final class EffectLayerTest extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------------------------
 
 	public function test_the_gpu_bundle_is_a_runtime_dependency_only_on_effect_pages(): void {
-		global $wpdb;
 		$root = get_temp_dir() . 'sws-gpu-' . wp_generate_uuid4() . '/';
 		wp_mkdir_p( $root . 'build/gpu' );
 		wp_mkdir_p( $root . 'build/runtime' );
 		file_put_contents( $root . 'build/gpu/gpu.js', '/* gpu */' );
 		$registry = $this->add_ons( array( $this->glow() ) );
-		$assets   = new Assets( new \SW\Slider\Infrastructure\WpSliderRepository( $wpdb ), new \SW\Slider\Fonts\WpFontRepository(), SWS_URL, $root, SWS_VERSION, $registry );
+		$assets   = new Assets( new \SW\Slider\Fonts\WpFontRepository(), SWS_URL, $root, SWS_VERSION, $registry );
 		wp_deregister_script( Assets::RUNTIME );
 		wp_deregister_script( Assets::GPU );
 		$assets->register_runtime();
@@ -412,12 +412,11 @@ final class EffectLayerTest extends WP_UnitTestCase {
 	}
 
 	public function test_the_gpu_bundle_is_not_required_when_the_effect_type_is_unknown(): void {
-		global $wpdb;
 		$root = get_temp_dir() . 'sws-gpu-' . wp_generate_uuid4() . '/';
 		wp_mkdir_p( $root . 'build/gpu' );
 		file_put_contents( $root . 'build/gpu/gpu.js', '/* gpu */' );
 		$registry = $this->add_ons( array() );
-		$assets   = new Assets( new \SW\Slider\Infrastructure\WpSliderRepository( $wpdb ), new \SW\Slider\Fonts\WpFontRepository(), SWS_URL, $root, SWS_VERSION, $registry );
+		$assets   = new Assets( new \SW\Slider\Fonts\WpFontRepository(), SWS_URL, $root, SWS_VERSION, $registry );
 		wp_deregister_script( Assets::RUNTIME );
 		wp_deregister_script( Assets::GPU );
 		$assets->register_runtime();

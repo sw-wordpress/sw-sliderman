@@ -9,8 +9,6 @@ declare(strict_types=1);
 
 namespace SW\Slider\Rendering;
 
-use JsonException;
-use SW\Slider\Application\SliderRepository;
 use SW\Slider\Application\StoredSlider;
 use SW\Slider\Application\PublishedSnapshot;
 use SW\Slider\Domain\CanonicalJson;
@@ -39,63 +37,72 @@ final class SliderRenderer {
 	 */
 	private int $instances = 0;
 
-	/**
-	 * @param EffectRegistry|null    $effects   Registered GPU effect types; without it effect layers render only their static fallback.
-	 * @param DocumentValidator|null $validator Validator with the effect catalog (default: without schemas).
-	 */
 	public function __construct(
-		private readonly SliderRepository $repository,
+		private readonly PublishedSliders $sliders,
 		private readonly Assets $assets,
-		private readonly ?EffectRegistry $effects = null,
-		private readonly ?DocumentValidator $validator = null
+		private readonly ?EffectRegistry $effects = null
 	) {
 	}
 
-	private function validator(): DocumentValidator {
-		return $this->validator ?? new DocumentValidator( $this->effects );
+	public function register(): void {
+		add_action( 'wp', array( $this, 'prepare_queried_post' ) );
+	}
+
+	/** Prepares shortcode and block sliders in the main post before `<head>` is printed. */
+	public function prepare_queried_post(): void {
+		if ( is_admin() || ! is_singular() ) {
+			return;
+		}
+		$post = get_queried_object();
+		if ( ! $post instanceof \WP_Post ) {
+			return;
+		}
+		foreach ( $this->assets->embedded_ids( $post->post_content ) as $id ) {
+			$entry = $this->sliders->find( $id );
+			if ( null !== $entry && null !== $entry['snapshot'] && ! empty( $entry['document']['slides'] ) ) {
+				$published = $entry['snapshot'];
+				$this->assets->enqueue( $published, $entry['document'] );
+			}
+		}
 	}
 
 	/**
 	 * Markup of slider `$slider_id`, or a diagnostic for editors / nothing for visitors.
 	 */
 	public function render( int $slider_id ): string {
-		$slider    = $slider_id > 0 ? $this->repository->find( $slider_id ) : null;
-		$published = $slider?->published;
+		$slider    = $slider_id > 0 ? $this->sliders->find( $slider_id ) : null;
+		$published = $slider['snapshot'] ?? null;
 		if ( null === $slider || null === $published ) {
 			return $this->diagnostic( null === $slider ? __( 'Slider not found.', 'sw-sliderman' ) : __( 'This slider has not been published yet.', 'sw-sliderman' ) );
 		}
-		return $this->render_snapshot( $slider, $published );
+		if ( null === $slider['document'] ) {
+			return $this->diagnostic( __( 'The published slider data is damaged.', 'sw-sliderman' ) );
+		}
+		return $this->render_snapshot( $slider_id, $published->title ?? $slider['title'], $published, $slider['document'] );
 	}
 
 	/** A private request may render a validated draft, without writing a public CSS artifact. */
 	public function render_preview( StoredSlider $slider ): string {
-		if ( array() !== $this->validator()->validate_json( $slider->document_json ) ) {
+		$document = $this->sliders->validated_document( $slider->document_json );
+		if ( null === $document ) {
 			return $this->diagnostic( __( 'The draft contains invalid data.', 'sw-sliderman' ) );
 		}
-		$document = CanonicalJson::decode_assoc( $slider->document_json );
 		$fonts    = array_values( array_unique( array_column( $document['fontRefs'], 'installationId' ) ) );
 		$snapshot = new PublishedSnapshot( $slider->version, CanonicalJson::hash( $slider->document_json ), 1, '', $slider->document_json, null, $fonts, $slider->title );
-		return $this->render_snapshot( $slider, $snapshot );
+		return $this->render_snapshot( $slider->id, $slider->title, $snapshot, $document );
 	}
 
-	private function render_snapshot( StoredSlider $slider, PublishedSnapshot $published ): string {
-		if ( array() !== $this->validator()->validate_json( $published->document_json ) ) {
-			return $this->diagnostic( __( 'The published slider data is damaged.', 'sw-sliderman' ) );
-		}
-		try {
-			$document = CanonicalJson::decode_assoc( $published->document_json );
-		} catch ( JsonException ) {
-			return $this->diagnostic( __( 'The published slider data is damaged.', 'sw-sliderman' ) );
-		}
-		$slides = array_values( array_filter( $document['slides'], static fn ( array $slide ): bool => true === $slide['enabled'] ) );
+	/** @param array<string,mixed> $document Validated document with enabled slides. */
+	private function render_snapshot( int $id, string $title, PublishedSnapshot $published, array $document ): string {
+		$slides = $document['slides'];
 		if ( array() === $slides ) {
 			return $this->diagnostic( __( 'This slider has no enabled slides.', 'sw-sliderman' ) );
 		}
 
-		$scope    = substr( $published->document_hash, 0, 12 );
-		$instance = 'sws-' . $slider->id . '-' . ( ++$this->instances );
-		$styles   = $this->assets->use_slider( $published, $document, $scope );
-		$label    = '' !== trim( (string) $document['settings']['label'] ) ? (string) $document['settings']['label'] : ( $published->title ?? $slider->title );
+		$scope    = Assets::scope( $published );
+		$instance = 'sws-' . $id . '-' . ( ++$this->instances );
+		$styles   = $this->assets->use_slider( $published, $document );
+		$label    = '' !== trim( (string) $document['settings']['label'] ) ? (string) $document['settings']['label'] : $title;
 		$count    = count( $slides );
 
 		$html  = $styles;
@@ -104,7 +111,7 @@ final class SliderRenderer {
 		foreach ( $slides as $index => $slide ) {
 			$html .= $this->slide( $slide, $index, $count, $instance );
 		}
-		$html .= '</div>';
+		$html      .= '</div>';
 		$effects    = $this->effect_entries( $slides, $published->document_json );
 		$continuous = array() !== array_filter( $effects, static fn ( array $entry ): bool => true === $entry['continuous'] );
 		// Continuous GPU motion always gets the pause switch (WCAG 2.2.2), also without autoplay or with one slide.
@@ -312,8 +319,8 @@ final class SliderRenderer {
 		if ( null === $this->effects ) {
 			return array();
 		}
-		$params_of = $this->effect_params( $document_json );
-		$entries = array();
+		$params_of = null;
+		$entries   = array();
 		foreach ( $slides as $slide ) {
 			foreach ( $slide['layers'] as $layer ) {
 				if ( 'effect' !== $layer['type'] || 1 !== preg_match( DocumentValidator::ID_PATTERN, (string) $layer['id'] ) ) {
@@ -324,7 +331,8 @@ final class SliderRenderer {
 				if ( null === $descriptor || (int) $content['schemaVersion'] > (int) $descriptor['schema_version'] ) {
 					continue;
 				}
-				$assets = array();
+				$params_of ??= $this->effect_params( $document_json );
+				$assets      = array();
 				foreach ( (array) ( $content['assets'] ?? array() ) as $key => $attachment ) {
 					$source = wp_get_attachment_image_src( (int) $attachment, 'large' );
 					if ( is_array( $source ) ) {

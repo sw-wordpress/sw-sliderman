@@ -9,10 +9,7 @@ declare(strict_types=1);
 
 namespace SW\Slider\Rendering;
 
-use JsonException;
 use SW\Slider\Application\PublishedSnapshot;
-use SW\Slider\Application\SliderRepository;
-use SW\Slider\Domain\CanonicalJson;
 use SW\Slider\Domain\EffectCatalog;
 use SW\Slider\Fonts\FontRepository;
 use SW\Slider\Infrastructure\UploadPaths;
@@ -34,11 +31,12 @@ final class Assets {
 
 	/** @var array<string, true> Style handles already printed or enqueued. */
 	private array $used = array();
+	/** @var array<string, list<string>> Handles resolved once per site and publication. */
+	private array $prepared = array();
 	/** @var list<array<string,mixed>> One conservative start-slide font preload. */
 	private array $font_preloads = array();
 
 	public function __construct(
-		private readonly SliderRepository $sliders,
 		private readonly FontRepository $fonts,
 		private readonly string $plugin_url,
 		private readonly string $plugin_dir,
@@ -50,11 +48,21 @@ final class Assets {
 	public function register(): void {
 		add_action( 'wp_enqueue_scripts', array( $this, 'register_runtime' ), 5 );
 		add_action( 'admin_enqueue_scripts', array( $this, 'register_runtime' ), 5 );
-		add_action( 'wp', array( $this, 'prepare_queried_post' ) );
 		add_filter( 'wp_preload_resources', array( $this, 'preloads' ) );
 	}
 
+	public static function scope( PublishedSnapshot $snapshot ): string {
+		return substr( $snapshot->document_hash, 0, 12 );
+	}
+
+	public static function slider_handle( PublishedSnapshot $snapshot ): string {
+		return 'sws-slider-' . self::scope( $snapshot );
+	}
+
 	public function register_runtime(): void {
+		if ( ! wp_script_is( self::RUNTIME, 'registered' ) ) {
+			$this->prepared = array();
+		}
 		$version = $this->version;
 		if ( is_readable( $this->plugin_dir . 'build/runtime/effects.js' ) ) {
 			wp_register_script(
@@ -98,29 +106,6 @@ final class Assets {
 	 * @return list<array<string,mixed>> */
 	public function preloads( array $resources ): array {
 		return array_merge( $resources, $this->font_preloads );
-	}
-
-
-	/** Prepares sliders of a shortcode in the main queried post before `<head>` is printed. */
-	public function prepare_queried_post(): void {
-		if ( is_admin() || ! is_singular() ) {
-			return;
-		}
-		$post = get_queried_object();
-		if ( ! $post instanceof \WP_Post ) {
-			return;
-		}
-		foreach ( $this->embedded_ids( $post->post_content ) as $id ) {
-			$published = $this->sliders->find( $id )?->published;
-			if ( null === $published ) {
-				continue;
-			}
-			try {
-				$this->enqueue( $published, CanonicalJson::decode_assoc( $published->document_json ), substr( $published->document_hash, 0, 12 ) );
-			} catch ( JsonException ) {
-				continue;
-			}
-		}
 	}
 
 	/**
@@ -173,8 +158,8 @@ final class Assets {
 	 *
 	 * @return string Style markup to print before the slider when `<head>` was already sent, else ''.
 	 */
-	public function use_slider( PublishedSnapshot $published, array $document, string $scope ): string {
-		$handles = $this->enqueue( $published, $document, $scope );
+	public function use_slider( PublishedSnapshot $published, array $document ): string {
+		$handles = $this->enqueue( $published, $document );
 		if ( ! did_action( 'wp_head' ) || array() === $handles ) {
 			return '';
 		}
@@ -212,9 +197,13 @@ final class Assets {
 	 *
 	 * @return list<string>
 	 */
-	private function enqueue( PublishedSnapshot $published, array $document, string $scope ): array {
+	public function enqueue( PublishedSnapshot $published, array $document ): array {
 		if ( ! wp_script_is( self::RUNTIME, 'registered' ) ) {
 			$this->register_runtime();
+		}
+		$key = get_current_blog_id() . ':' . $published->document_hash;
+		if ( isset( $this->prepared[ $key ] ) && $this->styles_registered( $this->prepared[ $key ] ) ) {
+			return $this->enqueue_handles( $this->prepared[ $key ] );
 		}
 		foreach ( $document['slides'] as $slide ) {
 			$effects = $slide['effects'] ?? array();
@@ -234,10 +223,9 @@ final class Assets {
 				$runtime->deps[] = self::GPU;
 			}
 		}
-		wp_enqueue_script( self::RUNTIME );
 		$handles = array( self::RUNTIME );
 
-		$handle = 'sws-slider-' . $scope;
+		$handle = self::slider_handle( $published );
 		if ( ! wp_style_is( $handle, 'registered' ) ) {
 			// An artifact of another renderer version is never used: recalculation below is the safe fallback.
 			$current = null === $published->stylesheet || CssArtifactBuilder::RENDERER_VERSION !== $published->renderer_version ? null : $published->stylesheet;
@@ -249,7 +237,7 @@ final class Assets {
 			} else {
 				// Artifact missing (not writable, deleted, migrated site): safe recalculation.
 				wp_register_style( $handle, false, array( self::RUNTIME ), $this->version );
-				wp_add_inline_style( $handle, StyleSerializer::document_css( $document, $scope ) );
+				wp_add_inline_style( $handle, StyleSerializer::document_css( $document, self::scope( $published ) ) );
 			}
 		}
 		$handles[] = $handle;
@@ -322,6 +310,27 @@ final class Assets {
 			}
 		}
 
+		$this->prepared[ $key ] = $handles;
+		return $this->enqueue_handles( $handles );
+	}
+
+	/** @param list<string> $handles Previously resolved styles. */
+	private function styles_registered( array $handles ): bool {
+		foreach ( $handles as $handle ) {
+			if ( ! wp_style_is( $handle, 'registered' ) ) {
+				unset( $this->used[ $handle ] );
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * @param list<string> $handles Styles in dependency order.
+	 * @return list<string>
+	 */
+	private function enqueue_handles( array $handles ): array {
+		wp_enqueue_script( self::RUNTIME );
 		$new = array();
 		foreach ( $handles as $style ) {
 			wp_enqueue_style( $style );

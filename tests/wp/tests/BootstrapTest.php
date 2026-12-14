@@ -13,7 +13,14 @@ final class BootstrapTest extends WP_UnitTestCase {
 		wp_set_current_user( $admin );
 		set_current_screen( 'dashboard' );
 		\SW\Slider\Infrastructure\Capabilities::grant_defaults();
-		( new \SW\Slider\Plugin() )->boot();
+		// WP_UnitTestCase restores hooks, but the shortcode would keep the second renderer
+		// after its cache invalidation hooks have been removed.
+		$shortcodes = $GLOBALS['shortcode_tags'];
+		try {
+			( new \SW\Slider\Plugin() )->boot();
+		} finally {
+			$GLOBALS['shortcode_tags'] = $shortcodes;
+		}
 		$types = new \SW\Slider\Infrastructure\PostTypes();
 		$types->register_post_types();
 		foreach ( array( $types::SLIDER, $types::FONT ) as $type ) {

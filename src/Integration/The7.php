@@ -138,7 +138,7 @@ final class The7 {
 		foreach ( $items as $slider ) {
 			$title = '' !== trim( $slider->title ) ? $slider->title : sprintf( '#%d', $slider->id );
 			/* translators: %s: slider title */
-			$options[ (string) $slider->id ] = null === $slider->published ? sprintf( __( '%s (not published)', 'sw-sliderman' ), $title ) : $title;
+			$options[ (string) $slider->id ] = null === $slider->published_version ? sprintf( __( '%s (not published)', 'sw-sliderman' ), $title ) : $title;
 		}
 		return $options;
 	}

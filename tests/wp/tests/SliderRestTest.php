@@ -285,7 +285,7 @@ final class SliderRestTest extends WP_UnitTestCase {
 		$bundle_dir = get_temp_dir() . 'sws-effects-test-' . wp_generate_uuid4() . '/';
 		wp_mkdir_p( $bundle_dir . 'build/runtime' );
 		file_put_contents( $bundle_dir . 'build/runtime/effects.js', '/* test effects bundle */' );
-		$assets = new \SW\Slider\Rendering\Assets( new \SW\Slider\Infrastructure\WpSliderRepository( $wpdb ), new \SW\Slider\Fonts\WpFontRepository(), SWS_URL, $bundle_dir, SWS_VERSION );
+		$assets = new \SW\Slider\Rendering\Assets( new \SW\Slider\Fonts\WpFontRepository(), SWS_URL, $bundle_dir, SWS_VERSION );
 		wp_deregister_script( $assets::RUNTIME );
 		wp_deregister_script( $assets::EFFECTS );
 		try {
@@ -310,7 +310,8 @@ final class SliderRestTest extends WP_UnitTestCase {
 			);
 			$this->assertSame( 200, $saved->get_status() );
 			$this->assertSame( 200, $this->request( 'POST', '/sliders/' . $detail['id'] . '/publish', array( 'version' => 2 ) )->get_status() );
-			$renderer = new \SW\Slider\Rendering\SliderRenderer( new \SW\Slider\Infrastructure\WpSliderRepository( $wpdb ), $assets );
+			$public   = new \SW\Slider\Rendering\PublishedSliders( new \SW\Slider\Infrastructure\WpSliderRepository( $wpdb ), new \SW\Slider\Domain\DocumentValidator() );
+			$renderer = new \SW\Slider\Rendering\SliderRenderer( $public, $assets );
 			$html     = $renderer->render( $detail['id'] );
 			preg_match( '~<script type="application/json" class="sws-config">(.*?)</script>~s', $html, $matches );
 			$config = json_decode( $matches[1], true );
@@ -685,8 +686,9 @@ final class SliderRestTest extends WP_UnitTestCase {
 		global $wpdb;
 		$detail   = $this->create();
 		$service  = $this->service();
-		$assets   = new \SW\Slider\Rendering\Assets( new \SW\Slider\Infrastructure\WpSliderRepository( $wpdb ), new \SW\Slider\Fonts\WpFontRepository(), SWS_URL, SWS_DIR, SWS_VERSION );
-		$renderer = new \SW\Slider\Rendering\SliderRenderer( new \SW\Slider\Infrastructure\WpSliderRepository( $wpdb ), $assets );
+		$assets   = new \SW\Slider\Rendering\Assets( new \SW\Slider\Fonts\WpFontRepository(), SWS_URL, SWS_DIR, SWS_VERSION );
+		$public   = new \SW\Slider\Rendering\PublishedSliders( new \SW\Slider\Infrastructure\WpSliderRepository( $wpdb ), new \SW\Slider\Domain\DocumentValidator() );
+		$renderer = new \SW\Slider\Rendering\SliderRenderer( $public, $assets );
 		$preview  = new \SW\Slider\Admin\DraftPreview( $service, $renderer );
 		$nonce    = wp_create_nonce( 'sws_preview_' . $detail['id'] );
 		$this->assertTrue( $preview->can_preview( $detail['id'], $nonce ) );
@@ -978,5 +980,36 @@ final class SliderRestTest extends WP_UnitTestCase {
 		$doc['slides'][0]['background']['overlayOpacity'] = 2;
 		$rejected = $this->request( 'PUT', '/sliders/' . $detail['id'], array( 'title' => 'Overlay', 'expectedVersion' => 3, 'document' => $doc ) );
 		$this->assertSame( 422, $rejected->get_status() );
+	}
+
+	public function test_public_cache_and_list_status_track_republication_and_invalid_hashes(): void {
+		global $wpdb;
+		$detail = $this->create( 'PhaseTwoPublic' );
+		$id     = $detail['id'];
+		$route  = '/sliders/' . $id;
+		$code   = '[sw_slider id="' . $id . '"]';
+		$this->assertStringContainsString( 'sws-diagnostic', do_shortcode( $code ) );
+		$this->assertSame( 200, $this->request( 'POST', $route . '/publish', array( 'version' => 1 ) )->get_status() );
+		$this->assertStringContainsString( 'data-sws-slider', do_shortcode( $code ) );
+		$doc = $this->with_text_layer( $this->document_of( $detail ), self::TRICKY );
+		$this->assertSame( 200, $this->request( 'PUT', $route, array(
+			'title'           => 'PhaseTwoPublic',
+			'expectedVersion' => 1,
+			'document'        => $doc,
+		) )->get_status() );
+		$repository = new \SW\Slider\Infrastructure\WpSliderRepository( $wpdb );
+		$list       = $repository->list_sliders( 1, 10, 'PhaseTwoPublic' );
+		$this->assertSame( 'changed', $list['items'][0]->status() );
+		$this->assertStringNotContainsString( 'backslash', do_shortcode( $code ) );
+		$this->assertSame( 200, $this->request( 'POST', $route . '/publish', array( 'version' => 2 ) )->get_status() );
+		$this->assertStringContainsString( 'backslash', do_shortcode( $code ) );
+		$summary = $repository->list_sliders( 1, 10, 'PhaseTwoPublic' )['items'][0];
+		$this->assertSame( 'published', $summary->status() );
+		$this->assertEquals( $repository->find( $id )->summary(), $summary );
+		$snapshot                 = json_decode( get_post_meta( $id, '_sws_published', true ), true );
+		$snapshot['documentHash'] = str_repeat( '0', 64 );
+		update_post_meta( $id, '_sws_published', wp_slash( wp_json_encode( $snapshot ) ) );
+		$this->assertSame( 'unpublished', $repository->list_sliders( 1, 10, 'PhaseTwoPublic' )['items'][0]->status() );
+		$this->assertStringNotContainsString( 'data-sws-slider', do_shortcode( $code ) );
 	}
 }
