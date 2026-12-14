@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { scheduleSlide } from '@shared/schedule';
 import { parseConfig } from '../../assets/runtime/config';
 import { SliderInstance } from '../../assets/runtime/SliderInstance';
 import { derivePlaybackState } from '../../assets/runtime/state';
@@ -40,6 +41,19 @@ function config(autoplay: boolean, loop = true) {
   if (!parsed) throw new Error('config');
   return parsed;
 }
+
+it.each([
+  { flyFrom: 'bottom', bounce: true, expected: { flyFrom: 'bottom', bounce: true } },
+  { flyFrom: 'middle', bounce: 1, expected: { flyFrom: 'left', bounce: false } },
+])('schedules safe flight options from cached markup ($flyFrom)', ({ flyFrom, bounce, expected }) => {
+  const base = config(false);
+  const enter = { preset: 'chars-fly', durationMs: 600, flyFrom, bounce };
+  const layers = [{ id: 'hero', animation: { enter, exit: { mode: 'slide-end' } } }];
+  const raw = { ...base, slides: [{ ...base.slides[0], layers }] };
+  const slide = parseConfig(JSON.stringify(raw))?.slides[0];
+  if (!slide) throw new Error('Missing slide');
+  expect(scheduleSlide(slide).layers[0]?.enter).toMatchObject(expected);
+});
 
 let reduced = false;
 beforeEach(() => {

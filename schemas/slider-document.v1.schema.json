@@ -741,6 +741,12 @@
                             "easing",
                             "distance"
                           ],
+                          "if": {
+                            "properties": { "preset": { "const": "chars-fly" } }
+                          },
+                          "else": {
+                            "properties": { "flyFrom": false, "bounce": false }
+                          },
                           "properties": {
                             "preset": {
                               "enum": [
@@ -754,8 +760,19 @@
                                 "zoom-out",
                                 "rotate",
                                 "reveal-left",
-                                "reveal-circle"
+                                "reveal-circle",
+                                "typewriter",
+                                "typewriter-natural",
+                                "chars-fly",
+                                "chars-wave",
+                                "chars-pop"
                               ]
+                            },
+                            "flyFrom": {
+                              "enum": ["left", "right", "top", "bottom"]
+                            },
+                            "bounce": {
+                              "type": "boolean"
                             },
                             "startMs": {
                               "type": "integer",

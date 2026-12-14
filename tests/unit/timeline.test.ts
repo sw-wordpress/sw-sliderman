@@ -132,6 +132,24 @@ describe('editor timeline', () => {
     }
   });
 
+  it('prevents pasting a text entrance onto a button', async () => {
+    const { panel, store, close } = render();
+    try {
+      await panel.get('button[aria-controls]').trigger('click');
+      await panel.get('button[aria-label="Überschrift · Entrance"]').trigger('click');
+      store.updateLayer(store.selectedLayer?.id ?? '', (draft) => {
+        draft.animation.enter.preset = 'chars-fly';
+      });
+      await nextTick();
+      await panel.findAll('button').find((control) => control.text() === 'Copy animation')?.trigger('click');
+      await panel.get('button[aria-label="Button · Exit"]').trigger('click');
+      const paste = panel.findAll('button').find((control) => control.text() === 'Paste animation');
+      expect(paste?.attributes('disabled')).toBeDefined();
+    } finally {
+      close();
+    }
+  });
+
   it('commits a drag once and discards pointer cancellation without touching the document', async () => {
     const { panel, store, close } = render();
     try {

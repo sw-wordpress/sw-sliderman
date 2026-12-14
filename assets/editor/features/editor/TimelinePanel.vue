@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue';
 import { LIMITS } from '@shared/limits';
 import { effectiveSlideDurationMs } from '@shared/schedule';
-import type { AnimationPhase, Layer, LayerAnimation } from '@shared/types';
+import { isTextEntrance, type AnimationPhase, type Layer, type LayerAnimation } from '@shared/types';
 import {
   clipBounds,
   clipEdit,
@@ -217,9 +217,14 @@ function copyAnimation(layer: Layer): void {
   clipboard.value = { enter: { ...layer.animation.enter }, exit: { ...layer.animation.exit } };
 }
 
+function canPaste(layer: Layer): boolean {
+  const animation = clipboard.value;
+  return !!animation && !layer.locked && (layer.type === 'text' || !isTextEntrance(animation.enter.preset));
+}
+
 function pasteAnimation(layer: Layer): void {
   const animation = clipboard.value;
-  if (!animation || layer.locked) return;
+  if (!animation || !canPaste(layer)) return;
   editor.updateLayer(layer.id, (draft) => {
     draft.animation = { enter: { ...animation.enter }, exit: { ...animation.exit } };
   });
@@ -510,7 +515,7 @@ onBeforeUnmount(() => {
           dense
           flat
           no-caps
-          :disable="!clipboard || selected.locked || drag !== null"
+          :disable="!canPaste(selected) || drag !== null"
           :label="__('Paste animation')"
           @click="pasteAnimation(selected)"
         />

@@ -1,7 +1,8 @@
 import type { GpuMount } from '../browser/gpuHost';
 import type { HeroPlayback } from '../browser/heroEffects';
 import { prepareImages } from '../browser/images';
-import { enterKeyframes, exitKeyframes, phaseTiming } from '@shared/animation';
+import { playEntrance } from '../browser/textEntrance';
+import { exitKeyframes, phaseTiming } from '@shared/animation';
 import { resolveStage } from '@shared/layout';
 import { scheduleSlide } from '@shared/schedule';
 import type { RuntimeConfig } from './config';
@@ -338,8 +339,9 @@ export class SliderInstance {
     });
     // Install the hidden entrance frame before the incoming slide can paint. Its clock starts
     // only after the slide transition, so delayed entrances cannot flash their static content.
-    this.playLayers(this.index, true);
+    // Text entrances need layout for Range measurements, even while paused.
     incoming.hidden = false;
+    this.playLayers(this.index, true);
     this.gpu?.activate(incoming);
     // Focus inside the leaving slide would be dropped to <body> by `inert`; the incoming slide is
     // still inert until the transition ends, so `finish()` hands the focus over.
@@ -400,7 +402,9 @@ export class SliderInstance {
       }
     }
     this.setPhase('ready');
-    this.prepared.splice(0).forEach((animation) => animation.play());
+    this.prepared.splice(0).forEach((animation) => {
+      if (this.running.has(animation)) animation.play();
+    });
     this.schedule();
   }
 
@@ -446,10 +450,8 @@ export class SliderInstance {
       );
       if (!el) continue;
       if (layer.enter)
-        this.track(
-          el.animate(enterKeyframes(layer.enter, stage.scale), phaseTiming(layer.enter, 'enter')),
-          paused,
-        );
+        for (const animation of playEntrance(el, layer.enter, stage.scale))
+          this.track(animation, paused);
       if (layer.exit)
         this.track(
           el.animate(exitKeyframes(layer.exit, stage.scale), phaseTiming(layer.exit, 'exit')),

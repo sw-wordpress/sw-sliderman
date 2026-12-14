@@ -2,7 +2,8 @@
 import type { HeroPlayback } from '../../../browser/heroEffects';
 import { prepareImages } from '../../../browser/images';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { enterKeyframes, exitKeyframes, phaseTiming } from '@shared/animation';
+import { playEntrance } from '../../../browser/textEntrance';
+import { exitKeyframes, phaseTiming } from '@shared/animation';
 import { focalPosition, layerDeclarations, slideBackgroundCss, styleObject } from '@shared/css';
 import { overflowsStage, resolveLayer, resolveLayerLayout, type StageBox } from '@shared/layout';
 import { scheduleSlide, type SlideSchedule } from '@shared/schedule';
@@ -331,14 +332,14 @@ onMounted(() => {
 });
 onBeforeUnmount(() => removeMotionListener?.());
 let previewTimer: number | null = null;
-function animateLayers(element: HTMLElement, schedule: SlideSchedule, stageScale: number): Animation[] {
+function animateLayers(element: HTMLElement, schedule: SlideSchedule, stageScale: number, scrub?: AbortSignal): Animation[] {
   const animations: Animation[] = [];
   for (const layer of schedule.layers) {
     const el = element.querySelector<HTMLElement>(
       `[data-sws-layer="${CSS.escape(layer.layerId)}"] .sws-layer__anim`,
     );
     if (!el) continue;
-    if (layer.enter) animations.push(el.animate(enterKeyframes(layer.enter, stageScale), phaseTiming(layer.enter, 'enter')));
+    if (layer.enter) animations.push(...playEntrance(el, layer.enter, stageScale, scrub));
     if (layer.exit) animations.push(el.animate(exitKeyframes(layer.exit, stageScale), phaseTiming(layer.exit, 'exit')));
   }
   return animations;
@@ -395,22 +396,22 @@ watch(
   async ([active, slide, element, stageScale], _previous, onCleanup) => {
     if (!active || !slide || !element) return;
     cancelPreview();
-    let current = true;
+    const scrub = new AbortController();
     let scrubHero: HeroPlayback | null = null;
     onCleanup(() => {
-      current = false;
+      scrub.abort();
       scrubHero?.dispose();
       scrubAnimations.splice(0).forEach((animation) => animation.cancel());
     });
     const schedule = scheduleSlide(slide);
-    const layers = animateLayers(element, schedule, stageScale);
+    const layers = animateLayers(element, schedule, stageScale, scrub.signal);
     for (const animation of layers) animation.pause();
     scrubAnimations.push(...layers);
     seekAnimations(props.timelineTimeMs ?? 0);
     const slideEl = element.closest<HTMLElement>('.sws-slide');
     if (!slideEl || (!slide.effects?.cinematic && !slide.effects?.lightSweep)) return;
     const effects = await import('../../../browser/heroEffects').catch(() => null);
-    if (!effects || !current) return;
+    if (!effects || scrub.signal.aborted) return;
     scrubHero = effects.playHeroEffects(slideEl, slide.effects, schedule.durationMs, 'scrub');
     for (const animation of scrubHero.animations) animation.pause();
     scrubAnimations.push(...scrubHero.animations);

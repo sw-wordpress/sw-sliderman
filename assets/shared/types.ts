@@ -122,12 +122,29 @@ export const ANIMATION_PRESETS = [
   'reveal-left',
   'reveal-circle',
 ] as const;
-export type AnimationPreset = (typeof ANIMATION_PRESETS)[number];
+export const TEXT_ENTRANCES = [
+  'typewriter',
+  'typewriter-natural',
+  'chars-fly',
+  'chars-wave',
+  'chars-pop',
+] as const;
+export const ENTER_PRESETS = [...ANIMATION_PRESETS, ...TEXT_ENTRANCES] as const;
+export type TextEntrance = (typeof TEXT_ENTRANCES)[number];
+export type AnimationPreset = (typeof ENTER_PRESETS)[number];
+
+export function isTextEntrance(preset: AnimationPreset): preset is TextEntrance {
+  return TEXT_ENTRANCES.some((value) => value === preset);
+}
 
 export const EASINGS = ['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out'] as const;
 export type Easing = (typeof EASINGS)[number];
 
+export const FLY_DIRECTIONS = ['left', 'right', 'top', 'bottom'] as const;
+
 export interface AnimationPhase {
+  readonly flyFrom?: (typeof FLY_DIRECTIONS)[number];
+  readonly bounce?: boolean;
   readonly preset: AnimationPreset;
   readonly startMs: number;
   readonly durationMs: number;

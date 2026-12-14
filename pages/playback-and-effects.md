@@ -16,7 +16,17 @@ Without JavaScript the first slide remains static and navigation controls are hi
 4. Use **Preview** to play the selected slide. The editor shows when the layer animation schedule requires a longer slide duration; the slide remains visible for at least that long.
 5. Save, inspect the saved draft preview, then publish and check navigation/links on the real page.
 
-A slide's duration is constrained to **1–60 seconds**, transitions to at most **3 seconds**, and individual animation durations to at most **10 seconds**. This editor provides entrance/exit settings, not a full keyframe timeline.
+A slide's duration is constrained to **1–60 seconds**, transitions to at most **3 seconds**, and individual animation durations to at most **10 seconds**. The timeline lets you move and resize entrance and exit clips and preview them with the playhead.
+
+### Text entrances
+
+Select a text layer and open **Animation → Entrance**. Try **Typewriter** for a steady rhythm or **Typewriter (natural)** for uneven keystrokes with pauses after punctuation. Set **Duration** to 1,500 ms for a short headline and increase it for slower typing. Both modes use discrete steps.
+
+**Letters fly in** starts each letter beyond the browser window. Choose **Direction** (left by default, right, above or below) and enable **Bounce** for a small rebound on landing. A narrower slider clips the flight at its own edges.
+
+**Letter wave** lifts letters in sequence and **Letter pop** briefly enlarges them. Easing applies to each moving character. Check line breaks on smaller screens, especially with tight spacing or mixed formatting.
+
+The player fades the whole layer if grapheme segmentation is unavailable or the text exceeds 160 non-whitespace characters or 1,280 UTF-16 code units. Fly-in, wave and pop also fade the whole layer for joined scripts such as Arabic to preserve connected letter forms. Reduced motion skips the entrance entirely.
 
 ## Optional slide effects
 

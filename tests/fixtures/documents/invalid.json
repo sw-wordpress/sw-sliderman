@@ -2467,6 +2467,88 @@
         }
       ],
       "issues": []
+    },
+    {
+      "name": "character animation rejected on non-text entrance",
+      "base": "basic",
+      "ops": [
+        {
+          "op": "set",
+          "path": "/slides/0/layers/1/animation/enter/preset",
+          "value": "chars-fly"
+        }
+      ],
+      "issues": [
+        {
+          "path": "/slides/0/layers/1/animation/enter/preset",
+          "code": "enum"
+        }
+      ]
+    },
+    {
+      "name": "character animation rejected on timed exit",
+      "base": "basic",
+      "ops": [
+        {
+          "op": "set",
+          "path": "/slides/0/layers/1/animation/exit/preset",
+          "value": "chars-fly"
+        }
+      ],
+      "issues": [
+        {
+          "path": "/slides/0/layers/1/animation/exit/preset",
+          "code": "enum"
+        }
+      ]
+    },
+    {
+      "name": "reject invalid fly options",
+      "base": "basic",
+      "ops": [
+        {
+          "op": "set",
+          "path": "/slides/0/layers/0/animation/enter/preset",
+          "value": "chars-fly"
+        },
+        {
+          "op": "set",
+          "path": "/slides/0/layers/0/animation/enter/flyFrom",
+          "value": "center"
+        },
+        {
+          "op": "set",
+          "path": "/slides/0/layers/0/animation/enter/bounce",
+          "value": 1
+        }
+      ],
+      "issues": [
+        {
+          "path": "/slides/0/layers/0/animation/enter/flyFrom",
+          "code": "enum"
+        },
+        {
+          "path": "/slides/0/layers/0/animation/enter/bounce",
+          "code": "type"
+        }
+      ]
+    },
+    {
+      "name": "reject invalid fly options on fade",
+      "base": "basic",
+      "ops": [
+        {
+          "op": "set",
+          "path": "/slides/0/layers/0/animation/enter/bounce",
+          "value": true
+        }
+      ],
+      "issues": [
+        {
+          "path": "/slides/0/layers/0/animation/enter/bounce",
+          "code": "unknown_key"
+        }
+      ]
     }
   ]
 }

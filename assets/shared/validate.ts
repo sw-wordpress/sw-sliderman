@@ -3,6 +3,8 @@ import { validateParams } from '@gpu/core';
 import { LIMITS } from './limits';
 import {
   ANIMATION_PRESETS,
+  ENTER_PRESETS,
+  FLY_DIRECTIONS,
   EASINGS,
   OVERRIDABLE_STYLE_KEYS,
   SCHEMA_VERSION,
@@ -362,8 +364,8 @@ function applyRules(
   for (const rule of Object.values(rules)) rule(ctx, obj, path);
 }
 
-function validatePhase(ctx: Context, obj: Json, path: string): void {
-  enumeration(ctx, obj, 'preset', path, ANIMATION_PRESETS);
+function validatePhase(ctx: Context, obj: Json, path: string, textEnter = false): void {
+  enumeration(ctx, obj, 'preset', path, textEnter ? ENTER_PRESETS : ANIMATION_PRESETS);
   num(ctx, obj, 'startMs', path, 0, LIMITS.animationStartMaxMs, true);
   num(ctx, obj, 'durationMs', path, 0, LIMITS.animationDurationMaxMs, true);
   enumeration(ctx, obj, 'easing', path, EASINGS);
@@ -376,14 +378,25 @@ function validAnimationNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
 
-function validateAnimation(ctx: Context, value: unknown, path: string): void {
+function validateAnimation(ctx: Context, value: unknown, path: string, text: boolean): void {
   const animation = object(ctx, value, path, ['enter', 'exit']);
   if (!animation) return;
   let enterEnd: number | null = null;
   if (present(animation, 'enter')) {
-    const enter = object(ctx, animation.enter, `${path}/enter`, PHASE_KEYS);
+    const fly = text && isObject(animation.enter) && animation.enter.preset === 'chars-fly';
+    const enter = object(
+      ctx,
+      animation.enter,
+      `${path}/enter`,
+      PHASE_KEYS,
+      fly ? ['flyFrom', 'bounce'] : [],
+    );
+    if (enter && fly) {
+      enumeration(ctx, enter, 'flyFrom', `${path}/enter`, FLY_DIRECTIONS);
+      bool(ctx, enter, 'bounce', `${path}/enter`);
+    }
     if (enter) {
-      validatePhase(ctx, enter, `${path}/enter`);
+      validatePhase(ctx, enter, `${path}/enter`, text);
       if (validAnimationNumber(enter.startMs) && validAnimationNumber(enter.durationMs)) {
         enterEnd = enter.startMs + enter.durationMs;
       }
@@ -652,7 +665,8 @@ function validateLayer(ctx: Context, value: unknown, path: string, fontRefs: Set
     }
   }
   if (present(layer, 'overrides')) validateOverrides(ctx, layer.overrides, `${path}/overrides`);
-  if (present(layer, 'animation')) validateAnimation(ctx, layer.animation, `${path}/animation`);
+  if (present(layer, 'animation'))
+    validateAnimation(ctx, layer.animation, `${path}/animation`, layer.type === 'text');
 }
 
 function validateSlide(ctx: Context, value: unknown, path: string, fontRefs: Set<string>): void {

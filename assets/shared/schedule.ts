@@ -16,7 +16,7 @@ export interface TimedSlide {
  * moment.
  */
 
-export interface ScheduledPhase {
+export interface ScheduledPhase extends Pick<AnimationPhase, 'flyFrom' | 'bounce'> {
   readonly preset: AnimationPhase['preset'];
   readonly delayMs: number;
   readonly durationMs: number;
@@ -41,6 +41,7 @@ export interface SlideSchedule {
 function toPhase(phase: AnimationPhase): ScheduledPhase | null {
   if (phase.preset === 'none' || phase.durationMs === 0) return null;
   return {
+    ...(phase.preset === 'chars-fly' ? { flyFrom: phase.flyFrom, bounce: phase.bounce } : {}),
     preset: phase.preset,
     delayMs: phase.startMs,
     durationMs: phase.durationMs,
@@ -61,7 +62,10 @@ export function layerAnimationEndMs(layer: TimedLayer): number {
 }
 
 export function effectiveSlideDurationMs(slide: TimedSlide): number {
-  return slide.layers.reduce((max, layer) => Math.max(max, layerAnimationEndMs(layer)), slide.durationMs);
+  return slide.layers.reduce(
+    (max, layer) => Math.max(max, layerAnimationEndMs(layer)),
+    slide.durationMs,
+  );
 }
 
 export function scheduleSlide(slide: TimedSlide): SlideSchedule {
