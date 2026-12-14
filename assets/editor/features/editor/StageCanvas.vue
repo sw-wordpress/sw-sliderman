@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { HeroPlayback } from '../../../browser/heroEffects';
 import { prepareImages } from '../../../browser/images';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { playEntrance } from '../../../browser/textEntrance';
 import { exitKeyframes, phaseTiming } from '@shared/animation';
 import { focalPosition, layerDeclarations, slideBackgroundCss, styleObject } from '@shared/css';
 import { overflowsStage, resolveLayer, resolveLayerLayout, type StageBox } from '@shared/layout';
 import { scheduleSlide, type SlideSchedule } from '@shared/schedule';
-import type { Layer } from '@shared/types';
+import type { Layer, SliderDocument } from '@shared/types';
 import { useEditorStore } from '@editor/stores/editor';
 import { __, sprintf } from '@editor/i18n';
 import { formatNumber } from '@editor/utils/format';
@@ -69,7 +69,7 @@ onBeforeUnmount(() => {
   fontWait.abort();
   observer?.disconnect();
   cancelPreview();
-  endPointer();
+  cancelPointer();
 });
 
 const stage = computed(() => editor.stage ?? { stageWidth: 1440, stageHeight: 600, minWidth: 0 });
@@ -85,26 +85,37 @@ const scale = computed(() => {
 });
 const frameWidth = computed(() => Math.round(stage.value.stageWidth * scale.value));
 
+const previewLayers = shallowRef(new Map<string, Layer>());
+function renderLayer(layer: Layer, doc: SliderDocument) {
+  const item = resolveLayer(layer, editor.device, doc.breakpoints);
+  const css = layerDeclarations(
+    item,
+    stage.value.stageWidth,
+    stage.value.stageHeight,
+    doc.fontRefs,
+    layer.type === 'shape' ? layer.content.kind : undefined,
+  );
+  return {
+    layer,
+    item,
+    box: styleObject(css.box),
+    body: styleObject(css.body),
+    overflow: overflowsStage(item.box, stage.value.stageWidth, stage.value.stageHeight),
+  };
+}
+
+// Keep unchanged layer styles stable between pointer frames.
+const baseLayers = computed(() => {
+  const doc = editor.document;
+  return doc && editor.slide ? editor.slide.layers.map((layer) => renderLayer(layer, doc)) : [];
+});
 const resolved = computed(() => {
   const doc = editor.document;
-  const slide = editor.slide;
-  if (!doc || !slide) return [];
-  return slide.layers.map((layer) => {
-    const item = resolveLayer(layer, editor.device, doc.breakpoints);
-    const css = layerDeclarations(
-      item,
-      stage.value.stageWidth,
-      stage.value.stageHeight,
-      doc.fontRefs,
-      layer.type === 'shape' ? layer.content.kind : undefined,
-    );
-    return {
-      layer,
-      item,
-      box: styleObject(css.box),
-      body: styleObject(css.body),
-      overflow: overflowsStage(item.box, stage.value.stageWidth, stage.value.stageHeight),
-    };
+  const changes = previewLayers.value;
+  if (!doc || !changes.size) return baseLayers.value;
+  return baseLayers.value.map((entry) => {
+    const layer = changes.get(entry.layer.id);
+    return layer ? renderLayer(layer, doc) : entry;
   });
 });
 
@@ -138,7 +149,7 @@ let pointer: PointerState | null = null;
 const guides = ref<{ x: number | null; y: number | null }>({ x: null, y: null });
 
 function startPointer(event: PointerEvent, layer: Layer, mode: PointerState['mode']): void {
-  if (event.button !== 0 || !fontsReady.value || scrubbing.value) return;
+  if (pointer || event.button !== 0 || !fontsReady.value || scrubbing.value) return;
   event.stopPropagation();
   if (mode === 'move' && !editor.selectedLayerIds.includes(layer.id)) {
     editor.selectLayer(layer.id, event.shiftKey);
@@ -163,7 +174,6 @@ function startPointer(event: PointerEvent, layer: Layer, mode: PointerState['mod
     boxes,
     moved: false,
   };
-  editor.beginGesture();
   window.addEventListener('keydown', onEscape, true);
 }
 
@@ -174,7 +184,7 @@ function pointerAngle(x: number, y: number, centerX: number, centerY: number): n
 }
 
 function startRotate(event: PointerEvent, layer: Layer): void {
-  if (event.button !== 0 || !fontsReady.value || layer.locked) return;
+  if (pointer || event.button !== 0 || !fontsReady.value || layer.locked) return;
   event.stopPropagation();
   const handle = event.currentTarget as HTMLElement;
   // The selection frame is not rotated, so its centre is the rotation centre of the layer.
@@ -202,7 +212,6 @@ function startRotate(event: PointerEvent, layer: Layer): void {
     },
   };
   pointerLayerId = layer.id;
-  editor.beginGesture();
   window.addEventListener('keydown', onEscape, true);
 }
 let pointerLayerId = '';
@@ -226,7 +235,20 @@ function snap(value: number, size: number, axis: 'x' | 'y'): number {
   return snapToGrid.value ? Math.round(value / GRID) * GRID : value;
 }
 
+let pendingMove: PointerEvent | null = null;
+let frame: number | null = null;
+
 function onPointerMove(event: PointerEvent): void {
+  if (!pointer || event.pointerId !== pointer.id) return;
+  pendingMove = event;
+  frame ??= requestAnimationFrame(renderMove);
+}
+
+function renderMove(): void {
+  frame = null;
+  const event = pendingMove;
+  pendingMove = null;
+  if (!event) return;
   if (!pointer || event.pointerId !== pointer.id) return;
   if (pointer.mode === 'rotate' && pointer.rotation) {
     const { centerX, centerY, startAngle, startValue } = pointer.rotation;
@@ -234,13 +256,14 @@ function onPointerMove(event: PointerEvent): void {
     let value = startValue + turned;
     if (event.shiftKey) value = Math.round(value / ROTATE_SNAP_DEG) * ROTATE_SNAP_DEG;
     pointer.moved = true;
-    editor.rotateLayer(pointerLayerId, value);
+    previewLayers.value = editor.previewTransforms(new Map([[pointerLayerId, value]]), false);
     return;
   }
   const dx = (event.clientX - pointer.startX) / scale.value;
   const dy = (event.clientY - pointer.startY) / scale.value;
   if (!pointer.moved && Math.hypot(dx, dy) * scale.value < 2) return;
   pointer.moved = true;
+  const changes = new Map<string, StageBox>();
   for (const [id, start] of pointer.boxes) {
     let { left, top, width, height } = start;
     if (pointer.mode === 'move') {
@@ -265,34 +288,36 @@ function onPointerMove(event: PointerEvent): void {
         else height = width / ratio;
       }
     }
-    editor.moveLayerBox(
-      id,
-      { left, top, width, height },
-      { position: true, size: pointer.mode !== 'move' },
-    );
+    changes.set(id, { left, top, width, height });
   }
-}
-
-function endPointer(): void {
-  if (!pointer) return;
-  pointer = null;
-  guides.value = { x: null, y: null };
-  window.removeEventListener('keydown', onEscape, true);
-  editor.endGesture();
+  previewLayers.value = editor.previewTransforms(changes, pointer.mode !== 'move');
 }
 
 function onPointerUp(event: PointerEvent): void {
-  if (pointer && event.pointerId === pointer.id) endPointer();
+  if (!pointer || event.pointerId !== pointer.id) return;
+  // A fast release can arrive before the scheduled frame. Preserve the last move's modifiers.
+  if (pendingMove) {
+    if (frame !== null) cancelAnimationFrame(frame);
+    renderMove();
+  }
+  const changes = previewLayers.value;
+  cancelPointer();
+  editor.commitTransforms(changes);
 }
 
-/** Escape or pointercancel restores the state before the drag. */
-function cancelPointer(): void {
-  if (!pointer) return;
+function cancelPointer(event?: PointerEvent): void {
+  if (!pointer || (event && event.pointerId !== pointer.id)) return;
+  if (frame !== null) cancelAnimationFrame(frame);
+  frame = null;
+  pendingMove = null;
   pointer = null;
+  previewLayers.value = new Map();
   guides.value = { x: null, y: null };
   window.removeEventListener('keydown', onEscape, true);
-  editor.cancelGesture();
 }
+
+// Never apply a stale preview after undo, a keyboard edit or a device change.
+watch([() => editor.document, () => editor.slide, () => editor.device, scrubbing], () => cancelPointer(), { flush: 'sync' });
 
 function onEscape(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
@@ -493,6 +518,7 @@ const deviceLabel = computed(
               @pointermove="onPointerMove"
               @pointerup="onPointerUp"
               @pointercancel="cancelPointer"
+              @lostpointercapture="cancelPointer"
             >
               <div class="sws-layer__anim">
                 <div class="sws-layer__body" :style="entry.body">
@@ -516,6 +542,7 @@ const deviceLabel = computed(
                   @pointermove="onPointerMove"
                   @pointerup="onPointerUp"
                   @pointercancel="cancelPointer"
+                  @lostpointercapture="cancelPointer"
                 />
                 <span
                   v-for="handle in handles"
@@ -526,6 +553,7 @@ const deviceLabel = computed(
                   @pointermove="onPointerMove"
                   @pointerup="onPointerUp"
                   @pointercancel="cancelPointer"
+                  @lostpointercapture="cancelPointer"
                 />
               </template>
             </div>
