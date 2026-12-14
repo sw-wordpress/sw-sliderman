@@ -4,7 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { Quasar, QBtn, QInput, QSelect, QSlider, QToggle } from 'quasar';
 import descriptor from '../../schemas/effects/particle-field.json';
-import { validateDocument } from '@shared/validate';
+import { collectIssues, validateDocument } from '@shared/validate';
 import type { EffectLayer, SliderDocument } from '@shared/types';
 import { fixture } from './fixtures';
 
@@ -36,6 +36,7 @@ vi.mock('@editor/composables/useMediaPicker', () => ({
   previewOf: (a: { url: string }) => ({ url: a.url, width: 100, height: 50 }),
 }));
 
+const { effectCatalog } = await import('@editor/effects/catalog');
 const { useEditorStore } = await import('@editor/stores/editor');
 const { default: EffectProperties } = await import('@editor/features/effects/EffectProperties.vue');
 const { onEffectEvent } = await import('@editor/effects/bus');
@@ -115,7 +116,7 @@ describe('effect layer in the editor store', () => {
       0,
       0,
     ]);
-    expect(editor.issues).toEqual([]);
+    expect(collectIssues(editor.document, effectCatalog)).toEqual([]);
   });
 
   it('refuses a fourth effect layer on a slide and unknown effect types', async () => {
@@ -148,7 +149,7 @@ describe('effect layer in the editor store', () => {
     editor.updateLayer(layer().id, (l) => {
       if (l.type === 'effect') l.content.params = { count: 0 };
     });
-    expect(editor.issues.map((i) => i.code)).toContain('range');
+    await vi.waitFor(() => expect(editor.issues.map((i) => i.code)).toContain('range'));
     expect(editor.issues[0]?.path).toMatch(/\/content\/params\/count$/);
   });
 });
@@ -239,7 +240,7 @@ describe('EffectProperties', () => {
     await x.setValue('9999');
     await x.trigger('change');
     expect(layer().content.params).toMatchObject({ spawn: { position: [50, 0, 0] } });
-    expect(editor.issues).toEqual([]);
+    expect(collectIssues(editor.document, effectCatalog)).toEqual([]);
   });
 
   it('edits the forces list: preset forces are shown, new ones come from the unused types, order and removal work', async () => {
@@ -392,8 +393,9 @@ describe('EffectProperties', () => {
         l.content.params = { count: 0 };
       }
     });
-    await flushPromises();
-    expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+    await vi.waitFor(() =>
+      expect(wrapper.get('[role="alert"]').text()).toContain('Some parameters are invalid'),
+    );
     first().schemaVersion = 2;
     editor.updateLayer(layer().id, (l) => {
       if (l.type === 'effect') l.content.params = { count: 100 };
