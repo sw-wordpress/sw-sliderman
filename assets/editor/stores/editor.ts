@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef, toRaw, watch } from 'vue';
+import { computed, onScopeDispose, ref, shallowRef, toRaw, watch } from 'vue';
 import { defineStore } from 'pinia';
 import type {
   BreakpointName,
@@ -116,6 +116,41 @@ export const useEditorStore = defineStore('editor', () => {
   const canRedo = computed(() => historyTick.value >= 0 && history.canRedo);
   const dirty = computed(() => saveState.value !== 'saved');
 
+  let validationTimer: number | null = null;
+  let recoveryTimer: number | null = null;
+
+  function cancelValidation(): void {
+    if (validationTimer !== null) window.clearTimeout(validationTimer);
+    validationTimer = null;
+  }
+
+  function flushRecovery(): void {
+    if (recoveryTimer !== null) writeRecovery();
+  }
+
+  function writeRecovery(): void {
+    if (recoveryTimer !== null) window.clearTimeout(recoveryTimer);
+    recoveryTimer = null;
+    if (document.value) recovery?.write(title.value, document.value, serverVersion.value);
+  }
+
+  function finishEditing(): void {
+    cancelAutosave();
+    cancelValidation();
+    flushRecovery();
+  }
+  onScopeDispose(finishEditing);
+
+  function scheduleChecks(): void {
+    cancelValidation();
+    validationTimer = window.setTimeout(() => {
+      validationTimer = null;
+      if (document.value) issues.value = collectIssues(document.value, effectCatalog);
+    }, 250);
+    if (recoveryTimer !== null) window.clearTimeout(recoveryTimer);
+    recoveryTimer = window.setTimeout(flushRecovery, 400);
+  }
+
   function apply(next: SliderDocument, record: boolean): void {
     const current = document.value;
     if (!current) return;
@@ -124,8 +159,7 @@ export const useEditorStore = defineStore('editor', () => {
     revision += 1;
     historyTick.value += 1;
     if (saveState.value !== 'conflict') saveState.value = 'dirty';
-    issues.value = collectIssues(next, effectCatalog);
-    recovery?.write(title.value, next, serverVersion.value);
+    scheduleChecks();
     scheduleAutosave();
   }
 
@@ -137,7 +171,7 @@ export const useEditorStore = defineStore('editor', () => {
 
   // ---------- loading ----------
   async function load(id: number): Promise<void> {
-    cancelAutosave();
+    finishEditing();
     loadState.value = 'loading';
     loadError.value = null;
     try {
@@ -212,15 +246,18 @@ export const useEditorStore = defineStore('editor', () => {
   /** Saves the current draft; concurrent calls wait for the running save and then save again if needed. */
   async function save(): Promise<void> {
     cancelAutosave();
+    // Each load creates a new recovery instance, including reloads of the same slider.
+    const session = recovery;
     if (saving) {
       await saving;
-      if (revision === savedRevision) return;
+      if (session !== recovery || revision === savedRevision) return;
     }
     const doc = document.value;
     if (!doc || saveState.value === 'conflict' || revision === savedRevision) return;
-    const localIssues = collectIssues(doc, effectCatalog);
-    if (localIssues.length > 0) {
-      issues.value = localIssues;
+    cancelValidation();
+    flushRecovery();
+    issues.value = collectIssues(doc, effectCatalog);
+    if (issues.value.length > 0) {
       saveState.value = 'invalid';
       return;
     }
@@ -229,6 +266,7 @@ export const useEditorStore = defineStore('editor', () => {
     saving = (async () => {
       try {
         const result = await sliders.save(sliderId.value, title.value, doc, serverVersion.value);
+        if (session !== recovery) return;
         if (result.status === 'saved') {
           serverVersion.value = result.version;
           savedRevision = sentRevision;
@@ -238,6 +276,8 @@ export const useEditorStore = defineStore('editor', () => {
             recovery?.clear();
           } else {
             saveState.value = 'dirty';
+            // Rebase the recovery copy on the version acknowledged for the earlier edits.
+            writeRecovery();
             scheduleAutosave();
           }
         } else if (result.status === 'conflict') {
@@ -248,6 +288,7 @@ export const useEditorStore = defineStore('editor', () => {
           saveState.value = 'invalid';
         }
       } catch (error) {
+        if (session !== recovery) return;
         // Unknown outcome (timeout/network): keep the edits; the next save uses the same expected
         // version and gets a 409 if the server did apply this one.
         saveState.value = 'error';
@@ -262,14 +303,17 @@ export const useEditorStore = defineStore('editor', () => {
   async function publish(): Promise<boolean> {
     if (publishing.value) return false;
     publishing.value = true;
+    const session = recovery;
     try {
       await save();
-      if (saveState.value !== 'saved') return false;
+      if (session !== recovery || saveState.value !== 'saved') return false;
       const result = await sliders.publish(sliderId.value, serverVersion.value);
+      if (session !== recovery) return false;
       published.value = { version: result.version, publishedGmt: result.publishedGmt };
       saveError.value = null;
       return true;
     } catch (error) {
+      if (session !== recovery) return false;
       if (error instanceof ApiError && error.code === 'sws_invalid_document') {
         issues.value = issuesOf(error);
       }
@@ -282,6 +326,7 @@ export const useEditorStore = defineStore('editor', () => {
 
   /** Conflict resolution: drop local edits and load the server state. */
   async function reloadFromServer(): Promise<void> {
+    finishEditing();
     recovery?.discardAll();
     await load(sliderId.value);
   }
@@ -312,12 +357,6 @@ export const useEditorStore = defineStore('editor', () => {
     const start = history.cancelGesture();
     if (start) apply(start, false);
   }
-  /** Change during a gesture: applied, but recorded only once by endGesture(). */
-  function gestureEdit(recipe: (draft: DeepMutable<SliderDocument>) => void): void {
-    if (!document.value) return;
-    apply(produce(document.value, recipe), !history.inGesture);
-  }
-
   /** Shows the slider as a container of `width` px would: picks the breakpoint and zooms to it. */
   function setPreviewWidth(width: number): void {
     const doc = document.value;
@@ -478,12 +517,12 @@ export const useEditorStore = defineStore('editor', () => {
     applyBoxes(layers, distributeBoxes(boxes, axis));
   }
   function applyBoxes(layers: Layer[], boxes: Box[]): void {
-    beginGesture();
+    const positions = new Map<string, Box>();
     layers.forEach((layer, i) => {
       const box = boxes[i];
-      if (box) moveLayerBox(layer.id, box, { position: true, size: false });
+      if (box) positions.set(layer.id, box);
     });
-    endGesture();
+    commitTransforms(previewTransforms(positions, false));
   }
 
   // ---------- clipboard (document-internal, survives slide changes) ----------
@@ -567,31 +606,39 @@ export const useEditorStore = defineStore('editor', () => {
       pruneFontRefs(draft);
     });
   }
-  /** Rotation of the edited screen size in degrees (drag gesture); normalised to -180..180. */
-  function rotateLayer(id: string, degrees: number): void {
-    if (!Number.isFinite(degrees)) return;
-    let value = ((((degrees + 180) % 360) + 360) % 360) - 180;
-    if (value === -180) value = 180;
-    const rounded = Math.round(value * 10) / 10;
-    gestureEdit((draft) => {
-      const layer = findLayer(draft, id);
-      if (layer && !layer.locked) setLayoutValue(layer, device.value, 'rotation', rounded);
-    });
-  }
-  /** Drag/resize/keyboard move in stage pixels of the current device. */
-  function moveLayerBox(
-    id: string,
-    box: { left: number; top: number; width: number; height: number },
-    changed: { position: boolean; size: boolean },
-  ): void {
+  /** Only the affected layers are copied. Numbers are rotations in degrees. */
+  function previewTransforms(changes: ReadonlyMap<string, Box | number>, resize: boolean): Map<string, Layer> {
     const current = stage.value;
-    if (!current) return;
-    gestureEdit((draft) => {
-      const layer = findLayer(draft, id);
-      if (layer && !layer.locked)
-        setLayerBox(layer, device.value, current.stageWidth, current.stageHeight, box, changed);
-    });
+    const result = new Map<string, Layer>();
+    if (!current) return result;
+    for (const layer of slide.value?.layers ?? []) {
+      const change = changes.get(layer.id);
+      if (layer.locked || change === undefined) continue;
+      const copy = mutable(layer);
+      if (typeof change === 'number') {
+        if (!Number.isFinite(change)) continue;
+        const angle = ((((change + 180) % 360) + 360) % 360) - 180;
+        setLayoutValue(copy, device.value, 'rotation', Math.round((angle === -180 ? 180 : angle) * 10) / 10);
+      } else {
+        setLayerBox(copy, device.value, current.stageWidth, current.stageHeight, change, {
+          position: true, size: resize,
+        });
+      }
+      result.set(layer.id, copy);
+    }
+    return result;
   }
+
+  /** One immutable update for drag, resize, rotation, alignment or keyboard movement. */
+  function commitTransforms(changes: ReadonlyMap<string, Layer>): void {
+    const doc = document.value;
+    const active = slide.value;
+    if (!doc || !active || !changes.size) return;
+    const layers = active.layers.map((layer) => changes.get(layer.id) ?? layer);
+    const slides = doc.slides.map((item) => item === active ? { ...item, layers } : item);
+    apply({ ...doc, slides }, true);
+  }
+
   /** One undoable edit, using the existing anchor/breakpoint conversion. */
   function fitImage(id: string, axis: 'width' | 'height'): void {
     const layer = slide.value?.layers.find((item) => item.id === id);
@@ -705,7 +752,7 @@ export const useEditorStore = defineStore('editor', () => {
     addLayer,
     duplicateLayers,
     alignSelected,
-    rotateLayer,
+    previewTransforms,
     diagnostics,
     setPreviewWidth,
     focusDiagnostic,
@@ -722,12 +769,14 @@ export const useEditorStore = defineStore('editor', () => {
     setStyle,
     resetOverride: resetLayerOverride,
     setLayerFont,
-    moveLayerBox,
+    commitTransforms,
     fitImage,
     updateDocument,
     setTitle,
     rememberMedia,
     playPreview,
     cancelAutosave,
+    flushRecovery,
+    finishEditing,
   };
 });

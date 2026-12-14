@@ -1,3 +1,4 @@
+import { watch } from 'vue';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { flushPromises } from '@vue/test-utils';
 import type { Editor } from '@tiptap/core';
@@ -417,6 +418,21 @@ describe('editor UI', () => {
     ].find((el) => el.textContent?.includes('Grid'));
     toggle?.click();
     await settle();
+    const original = editor.document;
+    const left = element.style.left;
+    const previews = vi.spyOn(editor, 'previewTransforms');
+    pointer('pointerdown', 100, 100);
+    pointer('pointermove', 120, 110);
+    pointer('pointermove', 147, 133);
+    await settle();
+    expect(previews).toHaveBeenCalledTimes(1);
+    previews.mockRestore();
+    expect(element.style.left).not.toBe(left);
+    expect(editor.document).toBe(original);
+    pointer('pointercancel', 147, 133);
+    await settle();
+    expect(element.style.left).toBe(left);
+    expect(editor.document).toBe(original);
     pointer('pointerdown', 100, 100);
     pointer('pointermove', 100 + 47, 100 + 33);
     pointer('pointerup', 147, 133);
@@ -435,6 +451,36 @@ describe('editor UI', () => {
     pointer('pointerup', 200, 200);
     expect(read()?.x).toBe(startX);
     expect(editor.selectedLayerIds).toEqual([id]);
+    editor.addLayer('shape');
+    editor.selectAllLayers();
+    await settle();
+    const before = editor.document;
+    const changed = vi.fn();
+    const stop = watch(() => editor.document, changed, { flush: 'sync' });
+    pointer('pointerdown', 100, 100);
+    pointer('pointermove', 130, 110);
+    pointer('pointermove', 170, 140);
+    expect(changed).not.toHaveBeenCalled();
+    pointer('pointerup', 170, 140);
+    expect(changed).toHaveBeenCalledTimes(1);
+    stop();
+    expect(editor.selectedLayers.map((l) => l.layout.x)).toEqual(
+      before?.slides[0]?.layers.map((l) => l.layout.x + 70),
+    );
+    editor.undo();
+    expect(editor.document).toBe(before);
+    changed.mockClear();
+    const stopNudge = watch(() => editor.document, changed, { flush: 'sync' });
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', shiftKey: true }));
+    stopNudge();
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(editor.selectedLayers.map((l) => l.layout.x)).toEqual(
+      before?.slides[0]?.layers.map((l) => l.layout.x + 10),
+    );
+    editor.setTitle('Before hiding');
+    window.dispatchEvent(new Event('pagehide'));
+    const key = Object.keys(localStorage).find((k) => k.startsWith('sws-recovery:1:1:7:'));
+    expect(JSON.parse(localStorage.getItem(key ?? '') ?? '{}').title).toBe('Before hiding');
   });
   it('rotates and resizes the selected layer with its handles, each gesture one undo step', async () => {
     window.location.hash = '#/sliders/7';
