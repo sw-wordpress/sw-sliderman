@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { onBeforeRouteLeave } from 'vue-router';
 import { useQuasar } from 'quasar';
 import { useEditorStore } from '@editor/stores/editor';
-import { layerBox } from '@editor/document/ops';
+import { layerBox, type Box } from '@editor/document/ops';
 import { __ } from '@editor/i18n';
 import ErrorState from '@editor/components/ui/ErrorState.vue';
 import EditorTopBar from './EditorTopBar.vue';
@@ -83,16 +83,16 @@ function nudge(key: string, step: number): void {
   if (!stage) return;
   const dx = key === 'ArrowLeft' ? -step : key === 'ArrowRight' ? step : 0;
   const dy = key === 'ArrowUp' ? -step : key === 'ArrowDown' ? step : 0;
-  editor.beginGesture();
+  const positions = new Map<string, Box>();
   for (const layer of editor.selectedLayers) {
     const box = layerBox(layer, editor.device, stage.stageWidth, stage.stageHeight);
-    editor.moveLayerBox(
-      layer.id,
-      { ...box, left: box.left + dx, top: box.top + dy },
-      { position: true, size: false },
-    );
+    positions.set(layer.id, { ...box, left: box.left + dx, top: box.top + dy });
   }
-  editor.endGesture();
+  editor.commitTransforms(editor.previewTransforms(positions, false));
+}
+
+function onVisibilityChange(): void {
+  if (document.hidden) editor.flushRecovery();
 }
 
 function onBeforeUnload(event: BeforeUnloadEvent): void {
@@ -105,11 +105,15 @@ function onBeforeUnload(event: BeforeUnloadEvent): void {
 onMounted(() => {
   window.addEventListener('keydown', onKeydown);
   window.addEventListener('beforeunload', onBeforeUnload);
+  window.addEventListener('pagehide', editor.flushRecovery);
+  document.addEventListener('visibilitychange', onVisibilityChange);
 });
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown);
   window.removeEventListener('beforeunload', onBeforeUnload);
-  editor.cancelAutosave();
+  window.removeEventListener('pagehide', editor.flushRecovery);
+  document.removeEventListener('visibilitychange', onVisibilityChange);
+  editor.finishEditing();
 });
 
 onBeforeRouteLeave(async () => {
