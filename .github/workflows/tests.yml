@@ -46,8 +46,8 @@ jobs:
     - name: WordPress coverage
       working-directory: tests/wp
       run: vendor/bin/phpunit -c phpunit.xml.dist --coverage-clover ../../coverage/wordpress.xml
-    - name: Multisite updater and data-preservation regressions
-      run: WP_MULTISITE=1 composer test:wp -- --filter 'VerifiedUpdatesTest|DataLifecycleTest::test_multisite' --coverage-clover ../../coverage/multisite.xml
+    - name: Multisite updater, data preservation and slider isolation
+      run: WP_MULTISITE=1 composer test:wp -- --filter 'VerifiedUpdatesTest|DataLifecycleTest::test_multisite|BlockTest::test_public_reads_are_isolated_by_site' --coverage-clover ../../coverage/multisite.xml
     - name: Package roundtrip across two WordPress databases
       run: SWS_TEST_DB_EXTERNAL=1 bash bin/test-packages-roundtrip.sh
     - name: Merge and normalize Clover paths

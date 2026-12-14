@@ -14,6 +14,7 @@ use SW\Slider\Application\RepositoryBusy;
 use SW\Slider\Application\StorageFailure;
 use SW\Slider\Application\SliderRepository;
 use SW\Slider\Application\StoredSlider;
+use SW\Slider\Application\SliderSummary;
 use SW\Slider\Application\SliderRevision;
 use SW\Slider\Application\SliderNotFound;
 use Throwable;
@@ -39,6 +40,28 @@ final class WpSliderRepository implements SliderRepository {
 	private bool $transactional = false;
 
 	public function __construct( private readonly wpdb $db ) {
+	}
+
+	public function find_public( int $id ): ?array {
+		$row = $this->db->get_row(
+			$this->db->prepare(
+				"SELECT p.post_title, m.meta_value FROM %i p LEFT JOIN %i m ON m.post_id=p.ID AND m.meta_key=%s
+				WHERE p.ID=%d AND p.post_type=%s AND p.post_status='publish' LIMIT 1",
+				$this->db->posts,
+				$this->db->postmeta,
+				self::PUBLISHED_KEY,
+				$id,
+				PostTypes::SLIDER
+			),
+			ARRAY_A
+		);
+		if ( ! is_array( $row ) ) {
+			return null;
+		}
+		return array(
+			'title'    => (string) $row['post_title'],
+			'snapshot' => PublishedSnapshot::from_array( json_decode( (string) $row['meta_value'], true ) ),
+		);
 	}
 
 	public function find( int $id ): ?StoredSlider {
@@ -176,6 +199,7 @@ final class WpSliderRepository implements SliderRepository {
 			array(
 				'post_type'      => PostTypes::SLIDER,
 				'post_status'    => $trashed ? 'trash' : 'publish',
+				'fields'         => 'ids',
 				'posts_per_page' => $per_page,
 				'paged'          => $page,
 				's'              => $search,
@@ -184,19 +208,75 @@ final class WpSliderRepository implements SliderRepository {
 				'no_found_rows'  => false,
 			)
 		);
-		$items = array();
+		$ids   = array();
 		foreach ( $query->posts ?? array() as $post ) {
-			if ( $post instanceof WP_Post ) {
-				$stored = $this->load( (int) $post->ID, $trashed );
-				if ( null !== $stored ) {
-					$items[] = $stored;
-				}
-			}
+			$ids[] = $post instanceof WP_Post ? (int) $post->ID : $post;
 		}
 		return array(
-			'items' => $items,
+			'items' => array() === $ids ? array() : $this->summaries( $ids, $trashed ),
 			'total' => (int) $query->found_posts,
 		);
+	}
+
+	/**
+	 * WP_Query owns search, pagination and order. Fetch the page's scalar fields together,
+	 * without materializing either document in PHP on databases with native JSON support.
+	 *
+	 * @param list<int> $ids Ordered result IDs.
+	 * @return list<SliderSummary>
+	 */
+	private function summaries( array $ids, bool $trashed ): array {
+		$maria = str_contains( $this->db->db_server_info(), 'MariaDB' );
+		$json  = version_compare( (string) $this->db->db_version(), $maria ? '10.2.7' : '5.7.8', '>=' );
+		// Check the stored hash as PublishedSnapshot::from_array() does for full reads.
+		$projection   = $json
+			? "CASE WHEN JSON_VALID(m.meta_value) THEN
+				CASE WHEN JSON_TYPE(JSON_EXTRACT(m.meta_value, '$.document')) = 'STRING'
+					AND SHA2(JSON_UNQUOTE(JSON_EXTRACT(m.meta_value, '$.document')),256)
+					= BINARY JSON_UNQUOTE(JSON_EXTRACT(m.meta_value, '$.documentHash'))
+				THEN JSON_ARRAY(JSON_EXTRACT(m.meta_value, '$.version'), JSON_EXTRACT(m.meta_value, '$.publishedGmt'),
+					JSON_EXTRACT(m.meta_value, '$.rendererVersion')) END END"
+			: 'm.meta_value';
+		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+		$rows         = $this->db->get_results(
+			$this->db->prepare(
+				"SELECT p.ID, p.post_title, p.post_modified_gmt, v.meta_value AS draft_version, {$projection} AS publication
+				FROM %i p LEFT JOIN %i v ON v.post_id=p.ID AND v.meta_key=%s
+				LEFT JOIN %i m ON m.post_id=p.ID AND m.meta_key=%s
+				WHERE p.post_type=%s AND p.post_status=%s AND p.ID IN ({$placeholders})",
+				$this->db->posts,
+				$this->db->postmeta,
+				self::VERSION_KEY,
+				$this->db->postmeta,
+				self::PUBLISHED_KEY,
+				PostTypes::SLIDER,
+				$trashed ? 'trash' : 'publish',
+				...$ids
+			),
+			OBJECT_K
+		);
+		$items        = array();
+		foreach ( $ids as $id ) {
+			$row = $rows[ $id ] ?? null;
+			if ( null === $row ) {
+				continue;
+			}
+			$data = json_decode( (string) $row->publication, true );
+			if ( ! $json ) {
+				$snapshot = PublishedSnapshot::from_array( $data );
+				$data     = array( $snapshot?->version, $snapshot?->published_gmt, $snapshot?->renderer_version );
+			}
+			$valid   = is_int( $data[0] ?? null ) && $data[0] > 0 && is_string( $data[1] ?? null ) && is_int( $data[2] ?? null ) && $data[2] > 0;
+			$items[] = new SliderSummary(
+				$id,
+				(string) $row->post_title,
+				max( 1, (int) $row->draft_version ),
+				(string) $row->post_modified_gmt,
+				$valid ? $data[0] : null,
+				$valid ? $data[1] : null
+			);
+		}
+		return $items;
 	}
 
 	public function all_documents(): iterable {

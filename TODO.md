@@ -475,4 +475,6 @@ Nächste notwendige Änderung:
 
 - [x] Phase 1 technisch umgesetzt und mit Editor- und Store-Tests geprüft. [Messwerte und Roadmap](docs/performance-findings.md)
 - [ ] Praktische Abnahme von Mehrfachauswahl, Abbruch, Undo und Wiederherstellung durch Stefan.
-- [ ] Phasen 2–4 gemäß Roadmap umsetzen und jeweils vorher und nachher prüfen.
+- [x] Phase 2 technisch umgesetzt. Abfragezahlen vor und nach der Änderung, Veröffentlichung, CSS-Fallback und Site-Trennung geprüft.
+- [ ] Praktische Abnahme von Mehrfacheinbindung, Veröffentlichung und Sliderlisten durch Stefan.
+- [ ] Phasen 3–4 gemäß Roadmap umsetzen und jeweils vorher und nachher prüfen.

@@ -18,6 +18,9 @@ namespace SW\Slider\Application;
  */
 interface SliderRepository {
 
+	/** @return array{title:string, snapshot:?PublishedSnapshot}|null Public state without the draft document. */
+	public function find_public( int $id ): ?array;
+
 	public function find( int $id ): ?StoredSlider;
 
 	/**
@@ -47,7 +50,7 @@ interface SliderRepository {
 	/**
 	 * Lists sliders, newest modification first.
 	 *
-	 * @return array{items: list<StoredSlider>, total: int}
+	 * @return array{items: list<SliderSummary>, total: int}
 	 */
 	public function list_sliders( int $page, int $per_page, string $search, bool $trashed = false ): array;
 

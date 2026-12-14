@@ -16,6 +16,7 @@
 
 ### Other topics
 
+- Reuse published slider data and asset lookups within each request. Load slider summaries in batches for the editor and The7.
 - Speed up editor gestures with frame-based previews and a single update for selected layers. Batch validation and local recovery writes while editing.
 - Check the effect editor warning after deferred parameter validation completes.
 

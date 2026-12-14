@@ -46,8 +46,9 @@ final class The7IntegrationTest extends WP_UnitTestCase {
 	private function integration(): The7 {
 		global $wpdb;
 		$repository = new \SW\Slider\Infrastructure\WpSliderRepository( $wpdb );
-		$assets     = new \SW\Slider\Rendering\Assets( $repository, new \SW\Slider\Fonts\WpFontRepository(), SWS_URL, SWS_DIR, SWS_VERSION );
-		return new The7( $repository, new \SW\Slider\Rendering\SliderRenderer( $repository, $assets ) );
+		$assets     = new \SW\Slider\Rendering\Assets( new \SW\Slider\Fonts\WpFontRepository(), SWS_URL, SWS_DIR, SWS_VERSION );
+		$public     = new \SW\Slider\Rendering\PublishedSliders( $repository, new \SW\Slider\Domain\DocumentValidator() );
+		return new The7( $repository, new \SW\Slider\Rendering\SliderRenderer( $public, $assets ) );
 	}
 
 	private function rest( string $method, string $route, ?array $body = null ): WP_REST_Response {

@@ -248,7 +248,7 @@ final class SliderService {
 	}
 
 	/**
-	 * @return array{items: list<StoredSlider>, total: int}
+	 * @return array{items: list<SliderSummary>, total: int}
 	 */
 	public function list_sliders( int $page, int $per_page, string $search, bool $trashed = false ): array {
 		return $this->repository->list_sliders( $page, $per_page, $search, $trashed );

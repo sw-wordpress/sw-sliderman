@@ -34,17 +34,19 @@ final class BlockTest extends WP_UnitTestCase {
 	}
 
 	private function assets(): Assets {
-		return new Assets( $this->repository(), new \SW\Slider\Fonts\WpFontRepository(), SWS_URL, SWS_DIR, SWS_VERSION );
+		return new Assets( new \SW\Slider\Fonts\WpFontRepository(), SWS_URL, SWS_DIR, SWS_VERSION );
 	}
 
-	private function renderer(): SliderRenderer {
-		return new SliderRenderer( $this->repository(), $this->assets() );
+	private function renderer( ?Assets $assets = null ): SliderRenderer {
+		$public = new \SW\Slider\Rendering\PublishedSliders( $this->repository(), new \SW\Slider\Domain\DocumentValidator() );
+		$public->register();
+		return new SliderRenderer( $public, $assets ?? $this->assets() );
 	}
 
-	private function published_slider(): int {
+	private function published_slider( string $title = 'Hero' ): int {
 		$create = new WP_REST_Request( 'POST', '/sw-sliderman/v1/sliders' );
 		$create->set_header( 'Content-Type', 'application/json' );
-		$create->set_body( (string) wp_json_encode( array( 'title' => 'Hero' ) ) );
+		$create->set_body( (string) wp_json_encode( array( 'title' => $title ) ) );
 		$id      = rest_get_server()->dispatch( $create )->get_data()['id'];
 		$publish = new WP_REST_Request( 'POST', '/sw-sliderman/v1/sliders/' . $id . '/publish' );
 		$publish->set_header( 'Content-Type', 'application/json' );
@@ -157,7 +159,116 @@ final class BlockTest extends WP_UnitTestCase {
 		$this->go_to( get_permalink( $post ) );
 		$assets = $this->assets();
 		$assets->register_runtime();
-		$assets->prepare_queried_post();
+		$this->renderer( $assets )->prepare_queried_post();
 		$this->assertTrue( wp_script_is( Assets::RUNTIME, 'enqueued' ) );
+	}
+
+	public function test_public_read_reused_between_head_and_instances(): void {
+		$id   = $this->published_slider();
+		$post = self::factory()->post->create( array( 'post_content' => '[sw_slider id="' . $id . '"]' ) );
+		$this->go_to( get_permalink( $post ) );
+		$assets   = $this->assets();
+		$renderer = $this->renderer( $assets );
+		$reads    = array();
+		$track    = static function ( string $sql ) use ( &$reads ): string {
+			if ( str_contains( $sql, '_sws_published' ) && str_contains( $sql, 'SELECT' ) ) {
+				$reads[] = $sql;
+			}
+			return $sql;
+		};
+		add_filter( 'query', $track );
+		try {
+			$renderer->prepare_queried_post();
+			$first  = $renderer->render( $id );
+			$second = $renderer->render( $id );
+		} finally {
+			remove_filter( 'query', $track );
+		}
+		$this->assertStringContainsString( 'id="sws-' . $id . '-1"', $first );
+		$this->assertStringContainsString( 'id="sws-' . $id . '-2"', $second );
+		$this->assertCount( 1, $reads );
+		$this->assertDoesNotMatchRegularExpression( '/post_content|p\.\*|_sws_version/', $reads[0] );
+	}
+
+	public function test_public_read_invalidated_for_metadata_trash_and_restore(): void {
+		$id         = $this->published_slider();
+		$repository = $this->repository();
+		$renderer   = $this->renderer();
+		$original   = get_post_meta( $id, '_sws_published', true );
+		$this->assertStringContainsString( 'data-sws-slider', $renderer->render( $id ) );
+		$invalid                 = json_decode( $original, true );
+		$invalid['document']     = '{}';
+		$invalid['documentHash'] = hash( 'sha256', '{}' );
+		update_post_meta( $id, '_sws_published', wp_slash( wp_json_encode( $invalid ) ) );
+		$this->assertStringContainsString( __( 'The published slider data is damaged.', 'sw-sliderman' ), $renderer->render( $id ) );
+		wp_set_current_user( 0 );
+		$this->assertSame( '', $renderer->render( $id ) );
+		wp_set_current_user( $this->admin );
+		update_post_meta( $id, '_sws_published', wp_slash( $original ) );
+		$this->assertStringContainsString( 'data-sws-slider', $renderer->render( $id ) );
+		$this->assertTrue( $repository->trash( $id ) );
+		$this->assertStringNotContainsString( 'data-sws-slider', $renderer->render( $id ) );
+		$this->assertTrue( $repository->restore( $id ) );
+		$this->assertStringContainsString( 'data-sws-slider', $renderer->render( $id ) );
+	}
+
+	public function test_slider_list_reads_are_bounded_and_keep_wordpress_pagination(): void {
+		global $wpdb;
+		$repository = $this->repository();
+		for ( $i = 0; $i < 10; ++$i ) {
+			$id = $this->published_slider( 'PhaseTwoQuery' );
+			clean_post_cache( $id );
+		}
+		$counts = array();
+		foreach ( array( 2, 10 ) as $size ) {
+			$before   = $wpdb->num_queries;
+			$page     = $repository->list_sliders( 1, $size, 'PhaseTwoQuery' );
+			$counts[] = $wpdb->num_queries - $before;
+			$this->assertCount( $size, $page['items'] );
+			$this->assertSame( 10, $page['total'] );
+			$this->assertSame( 'published', $page['items'][0]->status() );
+		}
+		$this->assertSame( $counts[0], $counts[1], wp_json_encode( $counts ) );
+		$this->assertSame( 3, $counts[1] );
+		$this->assertCount( 2, $repository->list_sliders( 3, 4, 'PhaseTwoQuery' )['items'] );
+		$this->assertSame( 0, $repository->list_sliders( 1, 10, 'NotMatchingTitle' )['total'] );
+	}
+
+	public function test_legacy_database_summary_uses_one_batch_without_json_functions(): void {
+		global $wpdb;
+		$id = $this->published_slider( 'LegacySummaryBatch' );
+		$db = $this->getMockBuilder( wpdb::class )
+			->disableOriginalConstructor()
+			->onlyMethods( array( 'db_server_info', 'prepare', 'get_results' ) )
+			->getMock();
+		$db->posts    = $wpdb->posts;
+		$db->postmeta = $wpdb->postmeta;
+		$db->method( 'db_server_info' )->willReturn( '5.6.51' );
+		$db->method( 'prepare' )->willReturnCallback( array( $wpdb, 'prepare' ) );
+		$db->expects( $this->once() )->method( 'get_results' )
+			->with( $this->logicalNot( $this->stringContains( 'JSON_' ) ), OBJECT_K )
+			->willReturnCallback( array( $wpdb, 'get_results' ) );
+		$repo = new \SW\Slider\Infrastructure\WpSliderRepository( $db );
+		$this->assertEquals(
+			$this->repository()->find( $id )->summary(),
+			$repo->list_sliders( 1, 10, 'LegacySummaryBatch' )['items'][0]
+		);
+	}
+
+	public function test_public_reads_are_isolated_by_site(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Requires the multisite test configuration.' );
+		}
+		$site     = self::factory()->blog->create();
+		$id       = $this->published_slider();
+		$renderer = $this->renderer();
+		$this->assertStringContainsString( 'data-sws-slider', $renderer->render( $id ) );
+		switch_to_blog( $site );
+		try {
+			$this->assertStringNotContainsString( 'data-sws-slider', $renderer->render( $id ) );
+		} finally {
+			restore_current_blog();
+		}
+		$this->assertStringContainsString( 'data-sws-slider', $renderer->render( $id ) );
 	}
 }

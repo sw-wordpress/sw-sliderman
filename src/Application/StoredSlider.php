@@ -32,11 +32,11 @@ final class StoredSlider {
 	) {
 	}
 
-	/** Publication state shown in the slider list (PLAN.md 4.1). */
+	public function summary(): SliderSummary {
+		return new SliderSummary( $this->id, $this->title, $this->version, $this->modified_gmt, $this->published?->version, $this->published?->published_gmt );
+	}
+
 	public function status(): string {
-		if ( null === $this->published ) {
-			return 'unpublished';
-		}
-		return $this->published->version === $this->version ? 'published' : 'changed';
+		return $this->summary()->status();
 	}
 }
