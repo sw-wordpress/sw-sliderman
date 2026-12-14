@@ -1,3 +1,4 @@
+import { watch } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { layerBox } from '@editor/document/ops';
@@ -50,6 +51,77 @@ describe('editor store saving', () => {
     await useEditorStore().load(7);
   });
 
+  it('coalesces validation and recovery and never recreates a saved copy', async () => {
+    vi.useFakeTimers();
+    const editor = useEditorStore();
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    try {
+      editor.updateDocument((d) => (d.settings.maxWidth = 1));
+      editor.setTitle('Latest');
+      expect(editor.issues).toHaveLength(0);
+      expect(write).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(250);
+      expect(editor.issues.length).toBeGreaterThan(0);
+      expect(write).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(150);
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(write.mock.calls[0]?.[1] ?? '{}')).toMatchObject({ title: 'Latest' });
+      editor.updateDocument((d) => (d.settings.maxWidth = 1440));
+      api.save.mockResolvedValueOnce({ status: 'saved', version: 4 });
+      await editor.save();
+      vi.advanceTimersByTime(500);
+      expect(editor.issues).toHaveLength(0);
+      expect(localStorage.length).toBe(0);
+    } finally {
+      editor.cancelAutosave();
+      write.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('applies alignment to the entire selection with one document change', () => {
+    const editor = useEditorStore();
+    editor.addLayer('text');
+    editor.selectAllLayers();
+    expect(editor.selectedLayers.length).toBeGreaterThan(1);
+    const changed = vi.fn();
+    const stop = watch(() => editor.document, changed, { flush: 'sync' });
+    editor.alignSelected('left');
+    stop();
+    editor.cancelAutosave();
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([1, 10, 30])('previews five layers in %i slides without changing the draft', (count) => {
+    const editor = useEditorStore();
+    editor.updateDocument((draft) => {
+      const slide = draft.slides[0];
+      const layer = slide?.layers[0];
+      if (!slide || !layer) throw new Error('Empty fixture');
+      draft.slides = Array.from({ length: count }, (_, i) => ({
+        ...slide, id: `slide-${i}`,
+        layers: Array.from({ length: 10 }, (_, j) => ({
+          ...structuredClone(layer), id: `layer-${i}-${j}`,
+        })),
+      }));
+    });
+    const before = editor.document;
+    expect(validateDocument(before).ok).toBe(true);
+    const boxes = new Map(Array.from({ length: 5 }, (_, i) =>
+      [`layer-0-${i}`, { left: 200, top: 100, width: 100, height: 100 }] as const,
+    ));
+    const preview = editor.previewTransforms(boxes, false);
+    expect(preview.size).toBe(5);
+    expect(editor.document).toBe(before);
+    editor.commitTransforms(preview);
+    expect(editor.slide?.layers[0]).toBe(preview.get('layer-0-0'));
+    expect(editor.slide?.layers[5]).toBe(before?.slides[0]?.layers[5]);
+    if (count > 1) expect(editor.document?.slides[1]).toBe(before?.slides[1]);
+    editor.undo();
+    expect(editor.document).toBe(before);
+    editor.finishEditing();
+  });
+
   it('keeps effects and masks through undo, redo, duplication and saving', async () => {
     const editor = useEditorStore();
     const slide = editor.document?.slides[0];
@@ -83,6 +155,10 @@ describe('editor store saving', () => {
     editor.updateDocument((d) => (d.settings.showDots = false)); // edit while the request runs
     first.resolve({ status: 'saved', version: 4 });
     await saving;
+    const key = localStorage.key(0);
+    expect(JSON.parse(localStorage.getItem(key ?? '') ?? '{}')).toMatchObject({
+      baseVersion: 4, document: { settings: { showDots: false } },
+    });
     expect(editor.serverVersion).toBe(4);
     expect(editor.saveState).toBe('dirty');
     await editor.save();
@@ -90,6 +166,26 @@ describe('editor store saving', () => {
     expect(api.save.mock.calls[1]?.[3]).toBe(4); // expectedVersion of the second save
     expect(editor.saveState).toBe('saved');
     editor.cancelAutosave();
+  });
+
+  it('ignores a late acknowledgement after switching to another slider', async () => {
+    const editor = useEditorStore();
+    const first = deferred<{ status: 'saved'; version: number }>();
+    api.save.mockReturnValueOnce(first.promise);
+    editor.setTitle('First');
+    const saving = editor.save();
+    api.get.mockResolvedValueOnce({ id: 8, version: 1, title: 'Second', document: doc(), media: {} });
+    await editor.load(8);
+    editor.setTitle('Edited second');
+    first.resolve({ status: 'saved', version: 4 });
+    await saving;
+    editor.finishEditing();
+    expect(editor.serverVersion).toBe(1);
+    expect(editor.dirty).toBe(true);
+    const key = Object.keys(localStorage).find((k) => k.startsWith('sws-recovery:1:1:8:'));
+    expect(JSON.parse(localStorage.getItem(key ?? '') ?? '{}')).toMatchObject({
+      baseVersion: 1, title: 'Edited second',
+    });
   });
 
   it('concurrent save calls are serialized', async () => {
@@ -406,11 +502,11 @@ describe('editor store mixed edits', () => {
     expect(read()?.overrides.mobile?.layout?.visible).toBe(false);
     editor.updateLayer(id, (l) => (l.locked = true));
     const box = read()?.layout.x;
-    editor.moveLayerBox(
-      id,
-      { left: 400, top: 400, width: 50, height: 50 },
-      { position: true, size: true },
+    const changes = editor.previewTransforms(
+      new Map([[id, { left: 400, top: 400, width: 50, height: 50 }]]), true,
     );
+    expect(changes.size).toBe(0);
+    editor.commitTransforms(changes);
     expect(read()?.layout.x).toBe(box);
     editor.cancelAutosave();
   });
