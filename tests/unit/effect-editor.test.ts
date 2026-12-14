@@ -393,8 +393,9 @@ describe('EffectProperties', () => {
         l.content.params = { count: 0 };
       }
     });
-    await flushPromises();
-    expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+    await vi.waitFor(() =>
+      expect(wrapper.get('[role="alert"]').text()).toContain('Some parameters are invalid'),
+    );
     first().schemaVersion = 2;
     editor.updateLayer(layer().id, (l) => {
       if (l.type === 'effect') l.content.params = { count: 100 };

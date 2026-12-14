@@ -17,6 +17,7 @@
 ### Other topics
 
 - Speed up editor gestures with frame-based previews and a single update for selected layers. Batch validation and local recovery writes while editing.
+- Check the effect editor warning after deferred parameter validation completes.
 
 - Synchronize the editor browser test with link validation when correcting a rejected URL.
 - Update development dependencies to resolve npm audit findings in cross-spawn, glob, and minimatch.
